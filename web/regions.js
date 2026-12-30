@@ -360,7 +360,7 @@ class Editor {
     this.view = el("div", { className: "view" });
     this.canvas = el("canvas", { tabIndex: -1 });
     this.sizeButton = el("button", { onclick: () => this.enlarge(!this.big) });
-    this.promptsButton = el("button", { textContent: "📋", title: t("Show the prompts of the dropped picture and insert what you need", "프롬프트 보기: 끌어다 놓은 그림의 프롬프트를 보고 골라 넣기"), onclick: () => openInfo(this) });
+    this.promptsButton = el("button", { textContent: "📋", title: t("Show the prompts of the dropped picture and insert what you need", "프롬프트 보기: 끌어다 놓은 그림의 프롬프트를 보고 골라 넣기"), onclick: () => (infoWindow?.id === this.node.id ? closeInfo() : openInfo(this)) });
     this.view.append(this.canvas, el("div", { className: "corner" }, this.promptsButton, this.sizeButton));
     this.turnButton = el("button", { onclick: () => this.asUndoStep(() => this.turn()) });
     this.tabs = el("div", { className: "row" });
