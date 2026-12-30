@@ -1,262 +1,262 @@
 # Anima Regional Attention (ComfyUI)
 
-[한국어](README.ko.md)
+[English](README.en.md)
 
-**Anima Regional Attention** is a custom node that helps you place several characters in one image with Anima models in ComfyUI, and keep them apart. It is the ComfyUI version of [anima-regional-attention](https://github.com/drawaing/anima-regional-attention) for Forge Neo.
+**Anima Regional Attention**은 ComfyUI에서 Anima 모델을 사용할 때, 하나의 이미지 안에 여러 캐릭터를 보다 정교하게 배치하고 표현할 수 있도록 도와주는 커스텀 노드입니다. Forge Neo용 [anima-regional-attention](https://github.com/drawaing/anima-regional-attention)의 ComfyUI 버전입니다.
 
-A plain prompt can draw several characters too, but it reaches its limits when each one needs a different LoRA, or a look and an action of their own. This node applies separate prompts and LoRAs to parts of the image.
+일반적인 프롬프트만으로도 여러 캐릭터를 함께 생성할 수 있지만, 캐릭터마다 서로 다른 LoRA를 적용하거나 각자의 외형과 동작을 명확하게 구분해야 하는 경우에는 한계가 있습니다. 이 노드는 이미지의 특정 영역에 개별 프롬프트와 LoRA를 적용하는 방식으로 이러한 문제를 보완합니다.
 
-Main features:
+주요 기능은 다음과 같습니다.
 
-- **A tab per character:** write the prompt and choose the LoRAs of A, B… separately. No tags such as `<rgn>` to remember.
-- **Regional LoRAs:** a different LoRA for every character, with less mixing of looks and clothes.
-- **Boxes and masks:** drag boxes or paint the places right inside the node.
-- **Natural interaction:** the characters are drawn together in one pass, so scenes where they touch work too.
-- **Waiting list for LoRAs:** keep several LoRAs ready and swap them by dragging.
-- **Trigger word and outfit buttons:** put a LoRA's words into the prompt, or take them out, with one click.
-- **Prompts from pictures:** drop a picture made with ComfyUI or Forge, see its common and character prompts separately and insert what you need.
+- **캐릭터별 탭:** A, B 탭마다 프롬프트와 LoRA를 따로 적습니다. `<rgn>` 같은 태그를 외울 필요가 없습니다.
+- **영역별 LoRA 적용:** 캐릭터마다 서로 다른 LoRA를 적용해 외형이나 의상이 서로 섞이는 현상을 줄일 수 있습니다.
+- **박스와 마스크로 영역 지정:** 노드 안에서 박스를 끌어서 배치하거나, 직접 색을 칠해 영역을 지정합니다.
+- **자연스러운 캐릭터 상호작용:** 캐릭터를 따로 생성하지 않고 한 번에 함께 생성하므로 서로 닿는 장면도 표현할 수 있습니다.
+- **LoRA 대기열:** LoRA를 여러 개 준비해 두고, 끌어다 놓아 캐릭터에 바로 바꿔 끼울 수 있습니다.
+- **트리거와 옷 버튼:** LoRA의 트리거 단어와 옷 설명을 버튼으로 프롬프트에 넣고 뺍니다.
+- **그림에서 프롬프트 가져오기:** ComfyUI나 Forge로 만든 그림을 끌어다 놓으면 공통, 캐릭터별 프롬프트를 나눠서 보고 골라 넣을 수 있습니다.
 
-![Saber and Frieren](images/lora.webp)
+![세이버 × 프리렌](images/lora.webp)
 
-## When to use it
+## 이런 경우에 사용하면 좋습니다
 
-Anima draws simple scenes with two people quite well from a prompt alone, so not every group picture needs this node. It helps most with:
+Anima는 프롬프트만으로도 간단한 2인 구도를 비교적 자연스럽게 생성할 수 있습니다. 따라서 모든 다인 구도에 이 노드가 필요한 것은 아닙니다. 대표적인 사용 사례는 다음과 같습니다.
 
-- **Different character LoRAs:** a LoRA normally affects the whole image, so two or more of them can mix looks and clothes.
-- **Different actions:** decide who does what, for example who brushes whose hair.
-- **Complex layouts:** overlapping poses or height differences that a simple left/right split cannot express.
+- **서로 다른 캐릭터 LoRA를 사용하는 경우:** LoRA는 기본적으로 이미지 전체에 영향을 주기 때문에, 두 개 이상을 함께 사용하면 외형이나 의상이 섞일 수 있습니다.
+- **캐릭터별 동작을 구분해야 하는 경우:** 한 캐릭터가 다른 캐릭터의 머리를 빗겨 주는 장면처럼, 누가 어떤 동작을 하는지 명확하게 지정할 수 있습니다.
+- **복잡한 구도를 구현해야 하는 경우:** 앞뒤로 겹친 자세나 키 차이처럼 좌우 분할만으로 표현하기 어려운 구도에 활용할 수 있습니다.
 
-## Install
+## 설치
 
-Run this in `ComfyUI/custom_nodes` and restart ComfyUI. No other packages are needed.
+`ComfyUI/custom_nodes` 폴더에서 아래 명령을 실행한 다음 ComfyUI를 재시작합니다. 추가로 설치할 패키지는 없습니다.
 
 ```text
 git clone https://github.com/drawaing/comfyui-anima-regional-attention
 ```
 
-The nodes are in the **Anima Regional** menu. They are shown in Korean if ComfyUI is set to Korean, otherwise in English.
+노드는 **Anima Regional** 메뉴에 있습니다. ComfyUI 언어가 한국어면 한국어로, 그 밖에는 영어로 표시됩니다.
 
-The node is **made for Anima models** and does not work with others such as SDXL.
+이 노드는 **Anima 모델을 대상으로 제작**되었으며, SDXL 등 다른 모델에서는 사용할 수 없습니다.
 
-With [LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) installed you can choose LoRAs by their thumbnails. Without it, type their names.
+[LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager)를 함께 설치하면 LoRA를 썸네일로 보면서 고를 수 있습니다. 없어도 이름을 직접 적어 사용할 수 있습니다.
 
-## Basic use
+## 기본 사용법
 
-### 1. Connect the node
+### 1. 노드 연결
 
-Put **Anima Regional Attention** between the model and the KSampler.
+**Anima 지역 어텐션** 노드를 모델과 KSampler 사이에 넣습니다.
 
-![Connections](images/en/ui_connect.webp)
+![연결 예시](images/ko/ui_connect.webp)
 
-| Connection | What it is |
+| 연결 | 내용 |
 |---|---|
-| `model` | The model, after your style LoRAs if you use any |
-| `clip` | The text encoder |
-| `positive` | The same positive prompt that goes to the KSampler |
-| `mask_image` | Optional: a coloured mask from another program |
-| output `MODEL` | Goes to `model` of the KSampler |
+| `model` | 모델. 화풍 LoRA를 쓴다면 그 다음에 연결합니다. |
+| `clip` | 텍스트 인코더 |
+| `positive` | KSampler에 연결한 것과 같은 긍정 프롬프트 |
+| `mask_image` | 선택 사항. 다른 프로그램에서 색칠한 마스크 그림 |
+| 출력 `MODEL` | KSampler의 `model`에 연결합니다. |
 
-The positive and negative prompts stay connected to the KSampler as before. If you have a second KSampler for a hires pass, connect the same `MODEL` to it.
+긍정과 부정 프롬프트는 원래대로 KSampler에도 연결합니다. Hires용 KSampler가 따로 있다면 같은 `MODEL`을 연결하면 됩니다.
 
-### 2. Write the prompts
+### 2. 프롬프트 작성
 
-- **Common prompt:** style, number of people, composition, background and shared actions go into the prompt node connected to `positive`.
-- **Character prompts:** press the **A** and **B** tabs and write the looks, clothes, expression and action of each character.
+- **공통 프롬프트:** `positive`에 연결한 프롬프트 노드에 화풍, 인원수, 구도, 배경, 함께 수행하는 동작을 적습니다.
+- **캐릭터 프롬프트:** 노드에서 **A**, **B** 탭을 눌러 각 캐릭터의 외형, 의상, 표정, 동작을 적습니다.
 
-A tab only chooses which character you edit. Every tab that is **On** is used for the picture. **+ Character** adds up to six.
+탭은 편집할 캐릭터를 고르는 것이며, 생성할 때는 **켜짐** 상태인 모든 탭이 함께 적용됩니다. **+ 캐릭터**로 최대 6명까지 추가할 수 있습니다.
 
-Drag the small bar under the prompt box to enlarge it; double-click it for the usual size. **Fold** hides the LoRA lists and gives their space to the prompt box.
+프롬프트 칸이 좁으면 아래쪽 막대를 끌어서 늘립니다. 더블클릭하면 원래 크기로 돌아갑니다. **접기**를 누르면 LoRA 목록이 숨고 그 자리를 프롬프트 칸이 사용합니다.
 
-## Places with boxes
+## 박스로 영역 지정하기
 
-The picture uses **whichever is selected, Boxes or Mask**. Switching does not delete the other one.
+**켜져 있는 쪽(박스 또는 마스크)의 위치로 생성**합니다. 바꿔도 다른 쪽에서 만든 내용은 지워지지 않습니다.
 
-| | Boxes | Mask |
+| | 박스 | 마스크 |
 |---|---|---|
-| **Shape** | One rectangle per character | Any |
-| **Overlaps** | Go to the box in front | Go to the painted colour |
-| **Good for** | Simple scenes, such as standing side by side | Poses that touch or overlap, such as a hug or a piggyback ride |
+| **모양** | 캐릭터마다 네모 하나 | 자유롭게 |
+| **겹친 곳** | 앞에 있는 박스가 차지 | 칠한 색이 차지 |
+| **맞는 구도** | 나란히 서기처럼 간단한 구도 | 포옹이나 업기처럼 닿거나 겹치는 자세 |
 
-![Boxes](images/en/ui_box.webp)
+![박스](images/ko/ui_box.webp)
 
-*Three equal boxes made with Split 3*
+*3명을 눌러 똑같이 나눈 모습*
 
-- **Split 2, Split 3:** equal boxes. Characters left over keep their text but are switched off.
-- **↔ Row / ↕ Column:** turns boxes that are side by side into boxes above each other, and back.
-- **Move and resize:** drag a box, or one of its edges. Drag on an empty spot to draw the box of the open tab anew.
-- **Overlaps:** the box in front gets them. **To front** changes the order.
-- **Delete:** choose a box or a tab and press Delete.
-- **Undo:** Ctrl+Z.
+- **2명, 3명:** 박스를 똑같이 나눕니다. 남는 캐릭터는 내용을 둔 채 꺼집니다.
+- **↔ 가로 / ↕ 세로:** 좌우로 놓인 박스를 위아래로, 또는 그 반대로 바꿉니다.
+- **이동과 크기 조절:** 박스를 끌어서 옮기고, 가장자리를 끌어서 크기를 바꿉니다. 빈 곳을 끌면 열린 탭의 박스를 새로 그립니다.
+- **겹칠 때:** 겹친 곳은 앞에 있는 박스가 차지합니다. **맨 앞으로**로 순서를 바꿉니다.
+- **삭제:** 박스나 탭을 고르고 Delete 키를 누릅니다.
+- **되돌리기:** Ctrl+Z로 되돌립니다.
 
-## Places with a mask
+## 마스크로 영역 지정하기
 
-Bodies that are entangled cannot be divided with rectangles. Press **Mask** and paint in the colour of the open tab. `⛶` fills the screen, which makes painting easier.
+두 사람의 몸이 얽힌 구도는 네모로 나누기 어렵습니다. 이때는 **마스크**를 눌러 열린 탭의 색으로 직접 칠합니다. `⛶`를 누르면 화면 가득 커져서 칠하기 편합니다.
 
-![Mask](images/en/ui_mask.webp)
+![마스크](images/ko/ui_mask.webp)
 
-*Painting in the enlarged view*
+*크게 보기에서 칠한 모습*
 
-| Colour | Red | Blue | Green | Yellow | Cyan | Purple |
+| 색 | 빨강 | 파랑 | 초록 | 노랑 | 하늘색 | 보라색 |
 |---|---|---|---|---|---|---|
-| **Character** | A | B | C | D | E | F |
+| **캐릭터** | A | B | C | D | E | F |
 
-- **Eraser:** switch on **Eraser**, or paint with Shift or the right mouse button.
-- **Brush size:** the wheel over the picture, or the slider.
-- **Fill from boxes:** paints the current boxes, as a start.
-- **Another picture:** connect a picture painted in these colours to `mask_image`. It is then used instead of what you painted in the node.
+- **지우개:** **지우개**를 켜거나, Shift 키를 누른 채로 또는 오른쪽 버튼으로 칠하면 지워집니다.
+- **붓 크기:** 그림 위에서 휠을 굴리거나 막대로 조절합니다.
+- **박스대로 칠하기:** 지금 박스를 그대로 칠해 줍니다. 여기서 시작해 다듬으면 편합니다.
+- **다른 그림 사용:** 위 색으로 칠한 그림을 `mask_image`에 연결해도 됩니다. 이때는 노드에서 칠한 것 대신 그 그림을 사용합니다.
 
-### Tips for masks
+### 마스크 작성 시 참고 사항
 
-- **Faces and bodies:** paint generously, so that faces, hair and bodies do not lie on an edge.
-- **Contact:** leave hands that touch and the space between two characters empty, so that they can join naturally. Only the common prompt applies there.
-- **Match the prompt:** also write in the common prompt who is where and whose head is higher. If the mask and the text disagree, characters easily swap places.
+- **얼굴과 신체 영역:** 얼굴, 머리카락, 몸통은 경계에 걸리지 않도록 여유 있게 칠하는 것이 좋습니다.
+- **상호작용 영역:** 손이 닿는 부분이나 두 캐릭터 사이는 비워 두면 자연스럽게 이어질 여지가 생깁니다. 비운 곳에는 공통 프롬프트만 적용됩니다.
+- **구도와 마스크의 일치:** 공통 프롬프트에도 누가 어디에 있는지, 누구 머리가 더 높은지 적어 주세요. 마스크와 문장이 어긋나면 캐릭터가 뒤바뀌기 쉽습니다.
 
-## LoRAs
+## LoRA 사용하기
 
-![LoRAs and the waiting list](images/en/ui_lora.webp)
+![LoRA와 대기열](images/ko/ui_lora.webp)
 
-*Saber is used for A, Fern is on the waiting list*
+*A에는 세이버를 적용하고, 페른은 대기열에 둔 모습*
 
-**+ LoRA** opens the picker of LoRA Manager. What you choose goes to the **waiting list**, and so does what LoRA Manager sends to this node. **LoRAs on the waiting list are not used for the picture.**
+**+ 로라**를 누르면 LoRA Manager의 선택 창이 열리고, 고른 LoRA는 **대기열**에 들어갑니다. LoRA Manager에서 이 노드로 보낸 것도 대기열로 갑니다. **대기열에 있는 LoRA는 그림에 적용되지 않습니다.**
 
-- **Replace:** drag a LoRA from the waiting list onto a tab or a box. The old one goes back to the waiting list.
-- **Replace only one:** drop it on a LoRA in use.
-- **Add:** drop it on **Drop here to add**, which appears above the list while you drag.
-- **Take out:** drag it back to the waiting list or press ✕. ✕ on the waiting list removes it.
+- **교체:** 대기열에서 탭이나 박스로 끌어다 놓으면 그 캐릭터의 LoRA와 바뀌고, 있던 LoRA는 대기열로 내려갑니다.
+- **하나만 교체:** 적용된 LoRA 위에 놓으면 그것만 바뀝니다.
+- **추가:** 끌 때 목록 위에 나타나는 **여기에 놓아 로라 추가**에 놓으면 교체하지 않고 더합니다.
+- **내리기:** 대기열로 끌어내리거나 ✕를 누릅니다. 대기열에서 ✕를 누르면 목록에서 빠집니다.
 
-Style LoRAs should affect the whole image, so put them in a normal LoRA node before this one.
+화풍 LoRA는 이미지 전체에 적용되어야 하므로, 이 노드가 아니라 앞쪽의 일반 LoRA 노드에 넣습니다.
 
-### Trigger word and outfit buttons
+### 트리거와 옷 버튼
 
-Under every LoRA in use, the tag icon is for its **trigger words** and the shirt for its **outfits**.
+적용된 LoRA 밑의 이름표 아이콘은 **트리거**, 옷 아이콘은 **옷**입니다.
 
-- **In and out:** press the icon to add the words to the prompt, press again to take them out. Delete words you do not need this time in the prompt; the saved text does not change.
-- **Edit:** double-click the text. Enter saves, Esc cancels.
-- **Several outfits:** use ‹ ›. After the last one you can write a new one.
-- **When you swap a LoRA:** only the words added with its buttons leave the prompt with it.
+- **넣고 빼기:** 아이콘을 누르면 프롬프트 뒤에 추가되고, 다시 누르면 빠집니다. 이번 그림에 필요 없는 단어는 프롬프트에서 지우면 됩니다. 저장된 글은 바뀌지 않습니다.
+- **고치기:** 글을 더블클릭해 고칩니다. Enter로 저장하고 Esc로 취소합니다.
+- **옷 여러 벌:** ‹ ›로 넘깁니다. 마지막에서 한 번 더 넘기면 새 옷을 적을 수 있습니다.
+- **LoRA를 바꿀 때:** 버튼으로 넣은 단어만 프롬프트에서 함께 빠집니다.
 
-The first contents come from Forge's activation text (`name.json`) and the trigger words of LoRA Manager (or `name.civitai.info`). Your edits are saved in `ComfyUI/user/default/anima_triggers.json`. Nothing is written to the LoRA folders.
+처음 내용은 Forge의 활성화 텍스트(`이름.json`)와 LoRA Manager의 트리거 단어(없으면 `이름.civitai.info`)에서 가져옵니다. 고친 내용은 `ComfyUI/user/default/anima_triggers.json`에 저장하며, LoRA 폴더에는 아무 파일도 만들지 않습니다.
 
-## Prompts from pictures
+## 그림에서 프롬프트 가져오기
 
-Drop a picture file on the node and it appears behind the boxes instead of opening its workflow. Use it to line up the places. It is only a reference: it is not used for the new picture and never saved.
+그림 파일을 노드에 끌어다 놓으면 워크플로우가 열리는 대신 박스 뒤에 깔립니다. 그림을 보면서 위치를 맞출 때 사용합니다. 참고용이므로 생성에 쓰이지 않고 저장되지도 않습니다.
 
-If the picture has prompts in it, `📋` appears next to `⛶`.
+그 그림에 프롬프트가 들어 있으면 `⛶` 옆에 `📋`가 나타납니다.
 
-![Prompt window](images/en/ui_prompts.webp)
+![프롬프트 창](images/ko/ui_prompts.webp)
 
-- **Common:** **Insert** replaces the common prompt.
-- **Characters:** choose the tab that gets the prompt and LoRAs. The A of the picture can become your B.
-- **Insert all:** common prompt, characters and places at once. The negative prompt stays as it is.
+- **공통:** **넣기**를 누르면 공통 프롬프트가 바뀝니다.
+- **캐릭터:** 넣을 탭을 고르면 그 탭에 프롬프트와 LoRA가 들어갑니다. A에 있던 캐릭터를 B에 넣을 수도 있습니다.
+- **모두 넣기:** 공통과 캐릭터, 위치까지 한 번에 넣습니다. 네거티브는 바꾸지 않습니다.
 
-It reads pictures from ComfyUI and Forge/A1111, including the `<rgn>` blocks and masks of the Forge version.
+ComfyUI 그림과 Forge/A1111 그림을 읽으며, Forge 버전의 `<rgn>` 블록과 마스크도 가져옵니다.
 
-## Face fix and inpaint
+## 얼굴 보정과 인페인트
 
-The FaceDetailer and Detailer of [Impact Pack](https://github.com/ltdrdata/ComfyUI-Impact-Pack) cut out a part of the picture and draw it again. **Anima Regional Detailer Link** applies the settings of the character in that part.
+[Impact Pack](https://github.com/ltdrdata/ComfyUI-Impact-Pack)의 FaceDetailer나 Detailer는 그림 일부를 잘라서 다시 그립니다. **Anima 지역 보정 연결** 노드를 쓰면 자른 자리에 있는 캐릭터의 설정이 적용됩니다.
 
-- **Inputs:** connect the same `positive` and `image` as for the detailer.
-- **Outputs:** connect its `positive` and `detailer_hook` to the detailer, and the `MODEL` of **Anima Regional Attention** to the detailer's `model`. With the `MODEL` alone the places would be wrong.
-- **`use_prompts`:** on for a face fix, off for an inpaint with a prompt of its own. Off applies only the LoRAs.
+- **입력:** `positive`와 `image`에 Detailer에 넣는 것과 같은 것을 연결합니다.
+- **출력:** 나온 `positive`와 `detailer_hook`을 Detailer에 연결하고, Detailer의 `model`에는 **Anima 지역 어텐션**의 `MODEL`을 연결합니다. 이 노드 없이 `MODEL`만 연결하면 자리가 맞지 않습니다.
+- **`use_prompts`:** 얼굴 보정은 켜고, 프롬프트를 따로 적는 인페인트는 끕니다. 끄면 LoRA만 적용됩니다.
 
-No face model is included. Load the one you like with [Impact Subpack](https://github.com/ltdrdata/ComfyUI-Impact-Subpack).
+얼굴을 찾는 모델은 들어 있지 않습니다. [Impact Subpack](https://github.com/ltdrdata/ComfyUI-Impact-Subpack)으로 원하는 모델을 불러와 사용하세요.
 
-## Settings
+## 설정
 
-| Setting | What it does | Default |
+| 설정 | 설명 | 기본값 |
 |---|---|---|
-| `base` | How much of the common prompt reaches each place. Lower it if characters mix, raise it a little if the places do not fit together. | `0.15` |
-| `feather` | How softly neighbouring places blend. Too much can mix neighbours. | `0.02` |
-| `prepend` | Puts the common prompt in front of every character's prompt. Best left on. | on |
+| `base` | 각 영역에 공통 프롬프트가 얼마나 반영될지 정합니다. 특징이 섞이면 낮추고, 영역 사이가 부자연스러우면 조금씩 높입니다. | `0.15` |
+| `feather` | 영역이 만나는 경계를 얼마나 부드럽게 연결할지 정합니다. 지나치게 높이면 옆 캐릭터와 섞일 수 있습니다. | `0.02` |
+| `prepend` | 공통 프롬프트를 각 캐릭터 프롬프트 앞에 붙입니다. 특별한 이유가 없다면 켜 두는 것이 좋습니다. | 켜짐 |
 
-## Writing prompts
+## 프롬프트 작성 요령
 
-| Where | What to write |
+| 프롬프트 위치 | 작성할 내용 |
 |---|---|
-| Common prompt | Shared actions, background, composition, and sentences that say who is where |
-| Each character | Looks, LoRAs, clothes, expression, their own action |
+| 공통 프롬프트 | 함께 수행하는 동작, 배경, 전체 구도, 누가 어디에 있는지 설명하는 문장 |
+| 각 캐릭터 | 외형, LoRA, 의상, 표정, 개별적으로 수행하는 동작 |
 
-- **Actions belong to the one who does them:** write brushing hair in the tab of the character who holds the brush, and describe the whole situation in the common prompt.
-- **Avoid `solo`** in scenes with several characters. `1girl` is fine for describing each one.
+- **동작은 하는 사람에게:** 머리를 빗겨 주는 동작은 빗겨 주는 캐릭터의 탭에 적습니다. 공통에는 전체 상황을 문장으로 적습니다.
+- **`solo` 태그 사용 주의:** 여러 캐릭터가 나오는 장면에서는 사용하지 않는 것이 좋습니다. `1girl`은 각 캐릭터를 설명하는 용도로 사용할 수 있습니다.
 
-## Examples
+## 생성 예제
 
-All were made in one pass, without style LoRAs or a hires step:
+화풍 LoRA와 Hires 없이 한 번에 생성한 결과입니다. 생성 환경은 다음과 같습니다.
 
-- Model: animayume v10
-- Sampler: er_sde / Scheduler: beta
+- 모델: animayume v10
+- 샘플러: er_sde / 스케줄러: beta
 - Steps: 30 / CFG: 4
-- `base` 0.15, `feather` 0.02 (defaults)
+- `base` 0.15, `feather` 0.02 (기본값)
 
-**Negative prompt**
+**네거티브 프롬프트**
 
 ```text
 worst quality, low quality, bad anatomy, bad hands, extra fingers, blurry, watermark, text, nsfw, cleavage
 ```
 
-`A:` and `B:` below are what is written in each tab, and `<lora:...>` stands for the LoRA used in that tab and its strength.
+아래에서 `A:`, `B:`는 각 탭에 적은 내용입니다. `<lora:...>`는 그 탭에 적용한 LoRA와 강도를 뜻합니다.
 
-### 1. Two people
+### 1. 기본 2인 구도
 
-![Two people](images/basic.webp)
+![기본 2인](images/basic.webp)
 
-The simplest case, divided with **Split 2**. 832x1216, seed 2.
+**2명**을 눌러 좌우로 나눈 가장 기본적인 예제입니다. 크기는 832x1216, 시드는 2입니다.
 
 ```text
-Common: masterpiece, best quality, 2girls, side by side, standing, looking at viewer, smile, library, bookshelf, indoors, warm light, upper body, the girl with green hair stands on the left, the girl with blue hair stands on the right
+공통: masterpiece, best quality, 2girls, side by side, standing, looking at viewer, smile, library, bookshelf, indoors, warm light, upper body, the girl with green hair stands on the left, the girl with blue hair stands on the right
 A: 1girl, long green hair, single braid over shoulder, yellow eyes, round glasses, cream cardigan, white blouse, holding a book
 B: 1girl, short blue hair, blue eyes, red baseball jacket, white t-shirt, headphones around neck, hand on own hip
 ```
 
-### 2. Three people
+### 2. 3인 구도
 
-![Three people](images/three.webp)
+![3인](images/three.webp)
 
-Divided with **Split 3**. The common prompt says who stands on the left, in the middle and on the right, in the order of the boxes. 1216x832, seed 3.
+**3명**을 눌러 나눴습니다. 공통 프롬프트에 누가 왼쪽, 가운데, 오른쪽에 서는지 적어 박스 순서와 맞췄습니다. 크기는 1216x832, 시드는 3입니다.
 
 ```text
-Common: masterpiece, best quality, 3girls, standing side by side, looking at viewer, smile, seaside, blue sky, day, upper body, the blonde girl stands on the left, the black-haired girl stands in the middle, the red-haired girl stands on the right
+공통: masterpiece, best quality, 3girls, standing side by side, looking at viewer, smile, seaside, blue sky, day, upper body, the blonde girl stands on the left, the black-haired girl stands in the middle, the red-haired girl stands on the right
 A: 1girl, short blonde hair, blue eyes, white sailor hat, navy striped shirt, waving
 B: 1girl, long straight black hair, purple eyes, lavender summer dress, straw hat, hands clasped
 C: 1girl, red hair, high ponytail, green eyes, orange windbreaker, grin, arms crossed
 ```
 
-### 3. Two character LoRAs
+### 3. 캐릭터 LoRA 2개 적용
 
-![Saber and Frieren](images/lora.webp)
+![세이버 × 프리렌](images/lora.webp)
 
-One character LoRA each, from different series. Hair and clothes stay with their characters. 832x1216, seed 3.
+서로 다른 작품의 캐릭터 LoRA를 하나씩 적용했습니다. 머리 모양과 의상이 섞이지 않고 각 캐릭터에 맞게 유지됩니다. 크기는 832x1216, 시드는 3입니다.
 
 ```text
-Common: masterpiece, best quality, 2girls, sitting side by side at a table, eating together, ramen restaurant, indoors, night, warm light, upper body, the blonde girl with a braided bun sits on the left, the girl with long white twintails sits on the right
+공통: masterpiece, best quality, 2girls, sitting side by side at a table, eating together, ramen restaurant, indoors, night, warm light, upper body, the blonde girl with a braided bun sits on the left, the girl with long white twintails sits on the right
 A: <lora:Saber Anima:1> artoria pendragon (fate), saber (fate), 1girl, blonde hair, green eyes, ahoge, hair ribbon, blue ribbon, braided bun, sidelocks, white collared shirt, blue neck ribbon, holding chopsticks, happy
 B: <lora:FrierenAnima:1> frieren, 1girl, elf, pointy ears, long white hair, twintails, green eyes, red drop earrings, white capelet, striped shirt, white skirt, black pantyhose, holding a cup, expressionless
 ```
 
-### 4. Mask and character LoRAs
+### 4. 마스크와 캐릭터 LoRA 조합
 
-| Mask | Result |
+| 마스크 | 생성 결과 |
 |---|---|
-| ![Mask](images/mask_painted.webp) | ![Brushing hair](images/mask.webp) |
+| ![마스크](images/mask_painted.webp) | ![머리 빗겨 주기](images/mask.webp) |
 
-The seated character is painted low, the one standing behind her high. Brushing is written only for B, and the common prompt says whose head is higher. 832x1216, seed 1.
+앉아 있는 캐릭터는 낮게, 뒤에 선 캐릭터는 높게 칠했습니다. 빗겨 주는 동작은 B에만 적고, 누구 머리가 더 높은지는 공통 프롬프트에 적었습니다. 크기는 832x1216, 시드는 1입니다.
 
 ```text
-Common: masterpiece, best quality, 2girls, indoors, bedroom, morning, sunlight, cowboy shot, the white-haired elf girl sits in front on the left, the purple-haired girl stands behind her on the right and brushes her hair, the head of the purple-haired girl is higher
+공통: masterpiece, best quality, 2girls, indoors, bedroom, morning, sunlight, cowboy shot, the white-haired elf girl sits in front on the left, the purple-haired girl stands behind her on the right and brushes her hair, the head of the purple-haired girl is higher
 A: <lora:FrierenAnima:1> frieren, 1girl, elf, pointy ears, long white hair, green eyes, red drop earrings, white capelet, striped shirt, white skirt, black pantyhose, hair down, sitting, sleepy, closed mouth
 B: <lora:Fern_anima_v1:1> fern, 1girl, long purple hair, blunt bangs, purple eyes, white dress, black robe, standing, holding hairbrush, brushing another's hair, looking down, gentle smile
 ```
 
-## Good to know
+## 알아 둘 점
 
-- **Number of people:** 2 to 4 work well. With 6 the model often draws the wrong number.
-- **Other regional nodes:** using them together with this one may not work.
-- **Is it working?** While generating, the console shows a line starting with `[Anima Regional]` for every character.
+- **인원수:** 2~4명일 때 안정적입니다. 6명은 모델이 사람 수를 틀리는 경우가 많습니다.
+- **다른 영역 분할 노드와의 충돌:** 다른 영역 분할 노드와 함께 사용하면 정상적으로 동작하지 않을 수 있습니다.
+- **정상 작동 여부 확인:** 생성할 때 콘솔에 `[Anima Regional]`로 시작하는 줄이 캐릭터마다 출력됩니다.
 
-## Uninstall
+## 삭제
 
-Delete the folder `ComfyUI/custom_nodes/comfyui-anima-regional-attention` and restart ComfyUI.
+`ComfyUI/custom_nodes/comfyui-anima-regional-attention` 폴더를 삭제하고 ComfyUI를 재시작하면 됩니다.
 
-## License
+## 라이선스
 
 MIT
