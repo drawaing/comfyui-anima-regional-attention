@@ -75,8 +75,30 @@ api.addEventListener("executed", ({ detail }) => {
 async function send(prompt, targets) {
   const answer = await api.queuePrompt(-1, prompt, { partialExecutionTargets: targets.map(String) });
   if (answer?.prompt_id) sent.set(answer.prompt_id, app.graph.id);
-  const errors = Object.keys(answer?.node_errors ?? {});
-  if (errors.length) throw new Error(`node ${errors.join(", ")}`);
+  const problem = problemOf(answer?.node_errors);
+  if (problem) throw new Error(problem);
+}
+
+// ComfyUI only says "Prompt outputs failed validation": name the node and what is wrong with it.
+function problemOf(nodeErrors) {
+  for (const [id, node] of Object.entries(nodeErrors ?? {})) {
+    const error = node.errors?.[0];
+    if (!error) continue;
+    const title = (app.graph._nodes ?? []).find((n) => String(n.id) === id)?.title || node.class_type || id;
+    const value = error.extra_info?.received_value;
+    if (error.type === "value_not_in_list") return t(`${title}: "${value}" is not there. Please choose another one.`, `${title}: "${value}" 항목이 없습니다. 다른 것을 골라 주세요.`);
+    return `${title}: ${[error.message, error.details].filter(Boolean).join(" - ")}`;
+  }
+  return "";
+}
+
+function messageOf(error) {
+  const { error: main, node_errors } = error?.response ?? {};
+  if (main?.type === "missing_node_type") {
+    const title = main.extra_info?.node_title || main.extra_info?.class_type;
+    if (title) return t(`${title}: this node is not installed.`, `${title}: 이 노드가 설치되어 있지 않습니다.`);
+  }
+  return problemOf(node_errors) || String(main?.message ?? error?.message ?? error);
 }
 
 function goTo(node) {
@@ -256,7 +278,7 @@ function button(node, label, action) {
       await action();
     } catch (error) {
       console.error("[Anima buttons]", error);
-      say("error", label, String(error?.response?.error?.message ?? error?.message ?? error));
+      say("error", label, messageOf(error));
     } finally {
       busy = false;
     }
