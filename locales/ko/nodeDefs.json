@@ -34,5 +34,17 @@
         "tooltip": "켜면 캐릭터 프롬프트와 로라를 모두, 끄면 로라만 적용합니다. 인페인트처럼 프롬프트를 따로 적을 때는 끄세요."
       }
     }
+  },
+  "AnimaForgeNoise": {
+    "display_name": "포지와 같은 노이즈 (er_sde)",
+    "description": "er_sde에 포지와 같은 노이즈를 써서, 시드와 설정이 같으면 거의 같은 그림이 나옵니다."
+  },
+  "AnimaHiresSize": {
+    "display_name": "hires 크기로 키우기",
+    "description": "업스케일 모델로 키워서 포지의 Hires. fix와 같은 크기(64의 배수)로 맞춥니다."
+  },
+  "AnimaButtons": {
+    "display_name": "Anima 버튼",
+    "description": "예제 워크플로우용 버튼: 마지막 그림 hires, 얼굴 보정, 매번 hires까지."
   }
 }

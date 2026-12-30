@@ -1,6 +1,6 @@
 # Anima Regional Attention (ComfyUI)
 
-[한국어](README.md)
+[한국어](README.ko.md)
 
 **Anima Regional Attention** is a custom node that helps you place several characters in one image with Anima models in ComfyUI, and keep them apart. It is the ComfyUI version of [anima-regional-attention](https://github.com/drawaing/anima-regional-attention) for Forge Neo.
 
@@ -39,6 +39,32 @@ The nodes are in the **Anima Regional** menu. They are shown in Korean if ComfyU
 The node is **made for Anima models** and does not work with others such as SDXL.
 
 With [LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) installed you can choose LoRAs by their thumbnails. Without it, type their names.
+
+## Example workflow
+
+A workflow with everything connected is included: picture, hires, face fix and inpaint. Open **Templates** in ComfyUI and choose **Extensions → comfyui-anima-regional-attention** at the bottom of the list on the left. The titles in it are Korean; its note has a short English part.
+
+![Example workflow](images/en/workflow.webp)
+
+| Needs | For |
+|---|---|
+| [LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) | Style LoRAs |
+| [Impact Pack](https://github.com/ltdrdata/ComfyUI-Impact-Pack) | Face fix and inpaint |
+| [Impact Subpack](https://github.com/ltdrdata/ComfyUI-Impact-Subpack) | Finding faces, only when the face fix is on |
+
+First choose your own model, text encoder, VAE and upscaler. After that, continue with the buttons.
+
+| Button | What it does |
+|---|---|
+| **✨ Hires of the last picture** | Enlarges the last picture 1.5 times with the seed and prompts it was made with |
+| **Face fix** | Draws the faces once more after hires. Off at first; choose a face model before switching it on. |
+| **Hires every time** | Every run goes on to hires |
+| **🖌️ Inpaint this picture** | Hands the hires result to the inpaint part. **🖌️ Get the last picture** takes the newest result. |
+| **▶ Redraw the painted part** | Redraws only what you painted in the mask editor. With an empty inpaint prompt it uses the common prompt and that of the character there. |
+| **📋 Get prompt** | Writes the common prompt and that of the painted character into the inpaint box, so that you change only what you need |
+| **✨ Hires of this picture** | Enlarges the inpainted picture |
+
+Greyed-out nodes are switched off; the buttons run just the parts they need. Without Subpack the node that finds faces is marked red, but everything else works as long as the face fix stays off.
 
 ## Basic use
 

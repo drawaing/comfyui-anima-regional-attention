@@ -1,6 +1,6 @@
 # Anima Regional Attention (ComfyUI)
 
-[English](README.en.md)
+[English](README.md)
 
 **Anima Regional Attention**은 ComfyUI에서 Anima 모델을 사용할 때, 하나의 이미지 안에 여러 캐릭터를 보다 정교하게 배치하고 표현할 수 있도록 도와주는 커스텀 노드입니다. Forge Neo용 [anima-regional-attention](https://github.com/drawaing/anima-regional-attention)의 ComfyUI 버전입니다.
 
@@ -39,6 +39,32 @@ git clone https://github.com/drawaing/comfyui-anima-regional-attention
 이 노드는 **Anima 모델을 대상으로 제작**되었으며, SDXL 등 다른 모델에서는 사용할 수 없습니다.
 
 [LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager)를 함께 설치하면 LoRA를 썸네일로 보면서 고를 수 있습니다. 없어도 이름을 직접 적어 사용할 수 있습니다.
+
+## 예제 워크플로우
+
+그림 뽑기, Hires, 얼굴 보정, 인페인트가 모두 연결된 워크플로우가 들어 있습니다. ComfyUI에서 **템플릿**을 열고 왼쪽 목록 맨 아래의 **확장 기능 → comfyui-anima-regional-attention**에서 고릅니다.
+
+![예제 워크플로우](images/ko/workflow.webp)
+
+| 필요한 확장 | 용도 |
+|---|---|
+| [LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) | 화풍 LoRA |
+| [Impact Pack](https://github.com/ltdrdata/ComfyUI-Impact-Pack) | 얼굴 보정과 인페인트 |
+| [Impact Subpack](https://github.com/ltdrdata/ComfyUI-Impact-Subpack) | 얼굴 찾기. 얼굴 보정을 켤 때만 필요합니다. |
+
+처음에는 모델, 텍스트 인코더, VAE, 업스케일러를 가지고 있는 파일로 고릅니다. 그다음에는 버튼으로 이어서 작업합니다.
+
+| 버튼 | 하는 일 |
+|---|---|
+| **✨ 마지막 그림 hires** | 마지막 그림을 그때의 시드와 프롬프트 그대로 1.5배 키웁니다. |
+| **얼굴 보정** | Hires 뒤에 얼굴을 한 번 더 그립니다. 처음에는 꺼져 있습니다. 켜기 전에 얼굴 찾는 모델을 고르세요. |
+| **매번 hires까지** | 실행할 때마다 Hires까지 이어서 합니다. |
+| **🖌️ 이 그림 인페인트하기** | Hires 결과를 인페인트로 넘깁니다. **🖌️ 마지막 그림 가져오기**는 마지막 결과를 가져옵니다. |
+| **▶ 칠한 곳 다시 그리기** | 마스크 편집기에서 칠한 곳만 다시 그립니다. 인페인트 프롬프트를 비워 두면 공통과 그 자리 캐릭터의 프롬프트를 사용합니다. |
+| **📋 프롬프트 가져오기** | 공통과 칠한 자리의 캐릭터 프롬프트를 인페인트 칸에 적어 줍니다. 바꿀 곳만 고치면 됩니다. |
+| **✨ 이 그림 hires** | 인페인트한 그림을 키웁니다. |
+
+흐리게 보이는 노드는 꺼져 있는 것이며, 버튼을 누르면 필요한 부분만 실행됩니다. Subpack이 없으면 얼굴을 찾는 노드가 빨갛게 표시되지만, 얼굴 보정을 켜지 않으면 나머지는 그대로 사용할 수 있습니다.
 
 ## 기본 사용법
 

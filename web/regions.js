@@ -1,5 +1,6 @@
 // The editor inside the "Anima Regional Attention" node: one tab per character, with the
 // place of every character on one canvas, as boxes or painted in its colour.
+import { t } from "./lang.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { readPicture } from "./pictureinfo.js";
@@ -14,9 +15,6 @@ const SHOWN_RGB = SHOWN.map(toRgb);
 const MASK_LONG_SIDE = 1024; // 320 at first: its steps were visible when enlarged
 const LORA_TAG = /<lora:([^:>]+)(?::([-+\d.]+))?[^>]*>/gi;
 let brushSize = 0.06; // kept here: undo builds the node anew
-// ComfyUI's language: Korean, or English for all others.
-const korean = () => String(app.extensionManager?.setting?.get?.("Comfy.Locale") || navigator.language).toLowerCase().startsWith("ko");
-const t = (en, ko) => (korean() ? ko : en);
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
 const round = (v) => Math.round(v * 1000) / 1000;
 
