@@ -40,6 +40,55 @@ The node is **made for Anima models** and does not work with others such as SDXL
 
 With [LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager) installed you can choose LoRAs by their thumbnails. Without it, type their names.
 
+## The nodes
+
+There are five in **Anima Regional** in the node menu. Only **Anima Regional Attention** is needed to draw several characters; the others are already connected in the example workflow.
+
+### Anima Regional Attention
+
+<img src="images/en/node_regional.webp" width="340" alt="Anima Regional Attention">
+
+The main node: a prompt, LoRAs and a place of its own for every character.
+
+- **Top:** set the places with boxes or a mask.
+- **Tabs A, B:** choose a character and write its prompt.
+- **Bottom:** choose the LoRAs of that character.
+- **Goes:** between the model and the KSampler. See [Basic use](#basic-use).
+
+### Anima Regional Detailer Link
+
+<img src="images/en/node_detailer.webp" width="373" alt="Anima Regional Detailer Link">
+
+Uses the prompt and LoRAs of the character at that place for face fix and inpaint too, so that a redrawn face does not mix with another character.
+
+- **`use_prompts`:** off applies only the LoRAs.
+- **Goes:** before Impact Pack's FaceDetailer or Detailer. See [Face fix and inpaint](#face-fix-and-inpaint).
+
+### Forge Noise (er_sde)
+
+<img src="images/en/node_noise.webp" width="373" alt="Forge Noise (er_sde)">
+
+Uses the same noise as Forge, so the same seed and settings give nearly the same picture as there. It only affects the er_sde sampler and is optional.
+
+- **Goes:** between the model and **Anima Regional Attention**
+
+### Anima Hires Size
+
+<img src="images/en/node_hires.webp" width="373" alt="Anima Hires Size">
+
+Enlarges with an upscale model, to a multiple of 64 like Forge's Hires. fix.
+
+- **`scale`:** how many times larger. The default is 1.5.
+- **Goes:** between VAE Decode and the VAE Encode for hires
+
+### Anima Buttons
+
+<img src="images/en/node_buttons.webp" width="373" alt="Anima Buttons">
+
+Runs hires and the face fix in the example workflow. Each button is described under [Example workflow](#example-workflow).
+
+- **Goes:** nowhere, it is not connected. It looks for the nodes of the example workflow, so it does not work in others.
+
 ## Example workflow
 
 A workflow with everything connected is included: picture, hires, face fix and inpaint. Open **Templates** in ComfyUI and choose **Extensions → comfyui-anima-regional-attention** at the bottom of the list on the left. The titles in it are Korean; its note has a short English part.

@@ -37,14 +37,19 @@
   },
   "AnimaForgeNoise": {
     "display_name": "포지와 같은 노이즈 (er_sde)",
-    "description": "er_sde에 포지와 같은 노이즈를 써서, 시드와 설정이 같으면 거의 같은 그림이 나옵니다."
+    "description": "er_sde에 포지와 같은 노이즈를 써서, 시드와 설정이 같으면 거의 같은 그림이 나옵니다. 모델 바로 뒤에 연결하며, 다른 샘플러에는 영향이 없습니다."
   },
   "AnimaHiresSize": {
     "display_name": "hires 크기로 키우기",
-    "description": "업스케일 모델로 키워서 포지의 Hires. fix와 같은 크기(64의 배수)로 맞춥니다."
+    "description": "업스케일 모델로 키워서 포지의 Hires. fix와 같은 크기(64의 배수)로 맞춥니다. VAE 디코드와 hires용 VAE 인코드 사이에 연결합니다.",
+    "inputs": {
+      "scale": {
+        "tooltip": "몇 배로 키울지"
+      }
+    }
   },
   "AnimaButtons": {
     "display_name": "Anima 버튼",
-    "description": "예제 워크플로우용 버튼: 마지막 그림 hires, 얼굴 보정, 매번 hires까지."
+    "description": "예제 워크플로우용 버튼: 마지막 그림 hires, 얼굴 보정, 매번 hires까지. 그 워크플로우의 노드를 찾아서 실행하므로 다른 워크플로우에서는 동작하지 않습니다."
   }
 }

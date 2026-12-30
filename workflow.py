@@ -29,7 +29,7 @@ class AnimaForgeNoise:
     CATEGORY = CATEGORY
     RETURN_TYPES = ("MODEL",)
     FUNCTION = "patch"
-    DESCRIPTION = "er_sde gets the same noise as in Forge, so the same seed and settings give nearly the same picture."
+    DESCRIPTION = "er_sde gets the same noise as in Forge, so the same seed and settings give nearly the same picture. Goes right after the model; other samplers are not affected."
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -54,14 +54,14 @@ class AnimaHiresSize:
     RETURN_TYPES = ("IMAGE",)
     OUTPUT_IS_LIST = (True,)
     FUNCTION = "upscale"
-    DESCRIPTION = "Enlarges with an upscale model to the size that Forge's hires fix would use (a multiple of 64)."
+    DESCRIPTION = "Enlarges with an upscale model to the size that Forge's hires fix would use (a multiple of 64). Goes between VAE Decode and the VAE Encode for hires."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
             "upscale_model": ("UPSCALE_MODEL",),
             "image": ("IMAGE",),
-            "scale": ("FLOAT", {"default": 1.5, "min": 1.0, "max": 4.0, "step": 0.05}),
+            "scale": ("FLOAT", {"default": 1.5, "min": 1.0, "max": 4.0, "step": 0.05, "tooltip": "How many times larger"}),
         }}
 
     def upscale(self, upscale_model, image, scale):
@@ -80,7 +80,7 @@ class AnimaButtons:
     CATEGORY = CATEGORY
     RETURN_TYPES = ()
     FUNCTION = "nothing"
-    DESCRIPTION = "Buttons for the example workflow: hires of the last picture, face fix, hires every time."
+    DESCRIPTION = "Buttons for the example workflow: hires of the last picture, face fix, hires every time. They look for the nodes of that workflow and do not work in others."
 
     @classmethod
     def INPUT_TYPES(cls):

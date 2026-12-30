@@ -40,6 +40,55 @@ git clone https://github.com/drawaing/comfyui-anima-regional-attention
 
 [LoRA Manager](https://github.com/willmiao/ComfyUI-Lora-Manager)를 함께 설치하면 LoRA를 썸네일로 보면서 고를 수 있습니다. 없어도 이름을 직접 적어 사용할 수 있습니다.
 
+## 노드 종류
+
+노드 추가 메뉴의 **Anima Regional**에 5개가 있습니다. 여러 명을 그리는 데 꼭 필요한 것은 **Anima 지역 어텐션** 하나이고, 나머지는 예제 워크플로우에 이미 연결되어 있습니다.
+
+### Anima 지역 어텐션
+
+<img src="images/ko/node_regional.webp" width="340" alt="Anima 지역 어텐션">
+
+캐릭터마다 프롬프트, LoRA, 자리를 따로 정하는 중심 노드입니다.
+
+- **위쪽:** 박스나 마스크로 캐릭터의 자리를 정합니다.
+- **A, B 탭:** 캐릭터를 골라 프롬프트를 적습니다.
+- **아래쪽:** 그 캐릭터에 적용할 LoRA를 고릅니다.
+- **연결:** 모델과 KSampler 사이. 자세한 연결은 [기본 사용법](#기본-사용법)에 있습니다.
+
+### Anima 지역 보정 연결
+
+<img src="images/ko/node_detailer.webp" width="373" alt="Anima 지역 보정 연결">
+
+얼굴 보정과 인페인트에도 그 자리 캐릭터의 프롬프트와 LoRA를 적용합니다. 얼굴을 다시 그릴 때 다른 캐릭터와 섞이지 않게 해 줍니다.
+
+- **`use_prompts`:** 끄면 LoRA만 적용합니다.
+- **연결:** Impact Pack의 FaceDetailer나 Detailer 앞. 자세한 연결은 [얼굴 보정과 인페인트](#얼굴-보정과-인페인트)에 있습니다.
+
+### 포지와 같은 노이즈 (er_sde)
+
+<img src="images/ko/node_noise.webp" width="373" alt="포지와 같은 노이즈 (er_sde)">
+
+Forge와 같은 노이즈를 사용합니다. 시드와 설정이 같으면 Forge와 거의 같은 그림이 나옵니다. er_sde 샘플러에만 적용되며, 없어도 됩니다.
+
+- **연결:** 모델과 **Anima 지역 어텐션** 사이
+
+### hires 크기로 키우기
+
+<img src="images/ko/node_hires.webp" width="373" alt="hires 크기로 키우기">
+
+업스케일 모델로 그림을 키우고, 크기를 Forge의 Hires. fix처럼 64의 배수로 맞춥니다.
+
+- **`scale`:** 몇 배로 키울지 정합니다. 기본값은 1.5배입니다.
+- **연결:** VAE 디코드와 Hires용 VAE 인코드 사이
+
+### Anima 버튼
+
+<img src="images/ko/node_buttons.webp" width="373" alt="Anima 버튼">
+
+예제 워크플로우에서 Hires와 얼굴 보정을 실행하는 버튼입니다. 각 버튼의 설명은 [예제 워크플로우](#예제-워크플로우)에 있습니다.
+
+- **연결:** 하지 않습니다. 예제 워크플로우의 노드를 찾아서 실행하므로, 다른 워크플로우에 넣으면 동작하지 않습니다.
+
 ## 예제 워크플로우
 
 그림 뽑기, Hires, 얼굴 보정, 인페인트가 모두 연결된 워크플로우가 들어 있습니다. ComfyUI에서 **템플릿**을 열고 왼쪽 목록 맨 아래의 **확장 기능 → comfyui-anima-regional-attention**에서 고릅니다.
