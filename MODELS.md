@@ -2,7 +2,7 @@
 
 The **Auto** button uses these models. They are not part of this repository:
 they are downloaded into `ComfyUI/models/anima_regional` the first time the
-button is pressed (41 MB for boxes, 174 MB with the mask, each file checked
+button is pressed (96 MB for boxes, 174 MB with the mask, each file checked
 against a pinned sha256), straight from the sources below. They are not covered
 by the MIT license of this repository (`LICENSE`); each keeps its original
 license. The files are saved unmodified; only the file names differ from the

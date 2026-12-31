@@ -207,7 +207,7 @@ Bodies that are entangled cannot be divided with rectangles. Press **Mask** and 
 - **Your characters:** prompts and LoRAs stay as they are. More people get empty tabs. With fewer, the tabs left over keep their text but are switched off.
 - **Which one?** Boxes for people standing side by side, the mask for tangled poses such as a hug or a piggyback ride. Tangled arms and legs are only roughly divided, so touch them up where it matters.
 - **Time:** about 0.5 s for boxes and 1.5 s for a mask on an RTX 3060, and a few seconds more the first time. It works while a picture is being made, too.
-- **Models:** fetched by themselves the first time and kept in `ComfyUI/models/anima_regional`: 41 MB for boxes, 174 MB with the mask. Sources and licenses are in [MODELS.md](MODELS.md).
+- **Models:** fetched by themselves the first time and kept in `ComfyUI/models/anima_regional`: 96 MB for boxes, 174 MB with the mask. Sources and licenses are in [MODELS.md](MODELS.md).
 
 ## LoRAs
 

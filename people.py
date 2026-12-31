@@ -1,6 +1,7 @@
 """Finds the people in a picture, for the auto button: a box or a painted place for each of them.
 
-The same models and calculations as in the Forge version of this add-on. The models
+The same models as in the Forge version of this add-on, with calculations that go on from
+there (carried friends, stray patches, people lying upside down). The models
 keep their input between calls, so only one picture may be looked at at a time.
 """
 import hashlib
@@ -32,9 +33,10 @@ PERSON_MODELS = ("anime_yolov8m_seg_akitop_v3.pt", "person_yolov8s-seg.pt", "per
 BODY_MODELS = ("anime_person_detect_v1.1_s.pt",)
 # Cuts each person out of a tangled group.
 SAM_MODELS = ("sam2.1_t.pt",)
-FOR_BOXES, FOR_MASK = (FACE_MODELS, BODY_MODELS), (FACE_MODELS, PERSON_MODELS, BODY_MODELS, SAM_MODELS)
+FOR_BOXES, FOR_MASK = (FACE_MODELS, PERSON_MODELS, BODY_MODELS), (FACE_MODELS, PERSON_MODELS, BODY_MODELS, SAM_MODELS)
 
 BODY_FILL = 0.45  # body box less covered than this by the cutout gets an ellipse
+LOW_GAP = 0.2  # share of a body box below everything cut out that is taken for missed legs
 BOX_ROOM = 0.12  # paint may reach this share of a body box past its edges
 SPINE = 1.5  # face sizes from a face toward its body
 GROW = 0.07  # room around people, share of the long side
@@ -55,7 +57,19 @@ APART = 0.25
 CARRY_DROP = 0.25
 CARRY_OFF = 0.8
 CARRY_TORSO = 1.2
+# Someone carrying a friend, in head sizes: how far apart the two heads are at most,
+# how wide the legs under them are at most (wider only with the heads close together
+# and the friend held in front), how far from under the head, and how long at least.
+LEGS_HEADS = (1.5, 1.1)
+LEGS_CLOSE = 0.92
+LEGS_WIDE = (1.8, 1.3)
+LEGS_OFF = 0.5
+LEGS_LONG = 0.5
+# Patches of someone's paint away from their head go to the neighbours when smaller
+# than this share of the rest, or outside their body box.
+STRAY = 0.05
 SMOOTH = 0.1  # blur size that rounds regions into blobs, share of the long side
+FAR_FACE = 0.2  # but one alone counts down to this size
 MIN_FACE = 0.4  # faces smaller than this share of the biggest are background people
 BACK_CONF = 0.5  # faceless person cutout this sure counts as someone seen from behind
 OWN_CONF = 0.6  # person cutout this sure, holding one face, is that person's body
@@ -261,8 +275,8 @@ def split_by_faces(faces, H, W, person=None, size_power=0.5, reach=3.5, owned=No
             # Run the spine most of the way to the far end of the body box.
             far = max((px_ - cx) * fx + (py_ - cy) * fy for px_ in (box[0], box[2]) for py_ in (box[1], box[3]))
             length = max(length, 0.8 * far)
-        elif person is not None and uy > 0.8:
-            # Standing people: the body runs all the way down, so follow the
+        elif person is not None and abs(uy) > 0.8:
+            # Standing people (or lying upside down): the body runs all the way, so follow the
             # spine to where the person region ends (a tall woman beside a
             # child keeps her whole skirt). Blend in as the shot gets upright.
             steps = np.arange(0.0, float(H + W), max(size / 4.0, 1.0))
@@ -273,7 +287,7 @@ def split_by_faces(faces, H, W, person=None, size_power=0.5, reach=3.5, owned=No
             on[ok] = person[py[ok], px[ok]]
             if on.any():
                 reach_len = float(steps[np.nonzero(on)[0][-1]])
-                w = min(1.0, (uy - 0.8) / 0.15)
+                w = min(1.0, (abs(uy) - 0.8) / 0.15)
                 length = max(length, length + (reach_len - length) * w)
         t = np.clip((xs - cx) * fx + (ys - cy) * fy, 0.0, length)
         raw = np.sqrt((xs - cx - t * fx) ** 2 + (ys - cy - t * fy) ** 2)
@@ -360,6 +374,24 @@ def _is_headless_body(cut, heads, boxes):
     return best is not None and fit(best) >= 0.5 and any(_overlap_head(g, best) >= 0.6 for g in heads)
 
 
+def _takes_neck(cut, own, faces):
+    """Whether the cutout `cut` (bool [H, W]) of the person with head `own` runs on under somebody else's chin.
+
+    Someone carried in a friend's arms comes out in one piece with that friend's
+    whole body. Under a chin that rests on `own` there is no body to go by.
+    """
+    H, W = cut.shape
+    for g in faces:
+        if g is own:
+            continue
+        cx, w, t = (g[0] + g[2]) / 2.0, g[2] - g[0], g[3] - g[1]
+        neck = (cx - 0.25 * w, g[3], cx + 0.25 * w, g[3] + 0.5 * t)
+        x1, y1, x2, y2 = max(int(neck[0]), 0), int(neck[1]), min(int(neck[2]) + 1, W), min(int(neck[3]) + 1, H)
+        if x2 > x1 and y2 > y1 and _overlap_head(neck, own) < 0.5 and cut[y1:y2, x1:x2].mean() > 0.8:
+            return True
+    return False
+
+
 def _overlap_head(head, box):
     """Share of `head`'s area inside `box`."""
     w = min(head[2], box[2]) - max(head[0], box[0])
@@ -385,37 +417,111 @@ def _claim_torsos(labels, faces, boxes):
     Someone carrying a friend on their back stands under both heads, where the
     nearest head is often the friend's. Only for pictures of two: in a group,
     people behind a sofa or in a back row look the same but own their bodies.
-    `boxes` are the detected body boxes.
+    `boxes` are the detected body boxes. Returns the face index of the lower one,
+    or None when nobody is carried like that.
     """
     if len(faces) != 2:
-        return
+        return None
     paired = _pair_bodies(faces, boxes)
     front = max((0, 1), key=lambda i: faces[i][1] + faces[i][3])
     h, g, body = faces[front], faces[1 - front], paired.get(front)
-    if body is None:
-        return
+    if body is None:  # one box found around both of them
+        body = paired.get(1 - front)
+        if body is None or _overlap_head(h, body) < 0.6:
+            return None
     s = max(h[2] - h[0], h[3] - h[1])
     other = paired.get(1 - front, body)
     cx = (min(body[0], other[0]) + max(body[2], other[2])) / 2.0
     if not CARRY_DROP * s < (h[1] + h[3] - g[1] - g[3]) / 2.0 < 1.5 * s \
             or not body[0] < (g[0] + g[2]) / 2.0 < body[2] \
             or abs(cx - (h[0] + h[2]) / 2.0) > CARRY_OFF * s:
-        return  # side by side, or dancing: the bodies stand apart
+        return None  # side by side, or dancing: the bodies stand apart
     half = CARRY_TORSO * s / 2.0
     part = labels[int(h[3]):int(body[3]) + 1, max(int(cx - half), 0):int(cx + half) + 1]
     part[part == 2 - front] = front + 1
+    return front
 
 
-def _heads(res, min_size=MIN_FACE):
-    """Detected heads, most confident first, without doubles and background extras."""
+def _claim_legs(labels, faces, person, carrier):
+    """Give the legs under a carried friend to the one standing on them, in place.
+
+    Below the friend only one narrow body is left, and the friend's head is often
+    nearer to it. `carrier` is the face index `_claim_torsos` found for a friend
+    on the back; with a friend held in front in both arms it is the one whose
+    head is right above the legs. Only for pictures of two.
+    `person` is the cut out people, bool [H, W].
+    """
+    if len(faces) != 2:
+        return
+    s = max(max(b[2] - b[0], b[3] - b[1]) for b in faces)
+    (ax, ay), (bx, by) = (((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0) for b in faces)
+    rows = np.nonzero(person.any(1))[0]
+    if abs(ax - bx) > LEGS_HEADS[0] * s or abs(ay - by) > LEGS_HEADS[1] * s or not len(rows):
+        return
+    left, right = person.argmax(1), person.shape[1] - person[:, ::-1].argmax(1)
+    chin, wide = max(b[3] for b in faces), LEGS_WIDE[carrier is not None or abs(ax - bx) > LEGS_CLOSE * s] * s
+    start = end = rows[-1] + 1
+    # Up from the feet for as long as there is just that one body.
+    while start > chin and person[start - 1].any() and right[start - 1] - left[start - 1] < wide:
+        start -= 1
+    if end - start < LEGS_LONG * s:
+        return
+    x1, x2 = left[start:end].min(), right[start:end].max()
+    off = [abs((x1 + x2) / 2.0 - x) for x in (ax, bx)]
+    if carrier is None:
+        carrier = int(off[1] < off[0])
+        friend, edge = (bx, ax)[carrier], 0.15 * (x2 - x1)
+        if off[carrier] > LEGS_OFF * s or x1 + edge < friend < x2 - edge:
+            return  # two people hugging stand under both heads
+    elif off[1 - carrier] < min(off[carrier], LEGS_OFF * s):
+        return  # the higher one stands there: nobody is on a back after all
+    part = labels[start:]
+    part[part == 2 - carrier] = carrier + 1
+
+
+def _tidy(labels, faces, bodies):
+    """Hand stray patches to whoever is around them, in place.
+
+    A patch is stray when it is away from its owner's head and small, or
+    outside the owner's body box (`bodies` maps face index -> box).
+    """
+    for i, (x1, y1, x2, y2) in enumerate(faces):
+        n, parts, stats, _ = cv2.connectedComponentsWithStats((labels == i + 1).astype(np.uint8))
+        if n < 3:
+            continue
+        inside = parts[max(int(y1), 0):int(y2) + 1, max(int(x1), 0):int(x2) + 1]
+        home = np.bincount(inside[inside > 0], minlength=n).argmax()
+        for k in range(1, n):
+            x, y, w, h, area = stats[k]
+            part = area / stats[home][cv2.CC_STAT_AREA]
+            away = i in bodies and _overlap_head((x, y, x + w, y + h), bodies[i]) < 0.5
+            if k == home or (part > STRAY and not away):
+                continue
+            box = np.s_[max(y - 2, 0):y + h + 2, max(x - 2, 0):x + w + 2]
+            patch = parts[box] == k
+            ring = labels[box][(cv2.dilate(patch.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & ~patch]
+            labels[box][patch] = np.bincount(ring).argmax() if len(ring) else 0
+
+
+def _heads(res):
+    """Detected heads, most confident first, without doubles."""
     found = []
     # The head model sometimes boxes a head twice, once with its horns or hat.
     for b, _ in sorted(zip(res.boxes.xyxy.cpu().numpy().tolist(), res.boxes.conf.cpu().numpy().tolist()),
                        key=lambda bc: -bc[1]):
         if all(_overlap(b, k) < 0.6 for k in found):
-            found.append(b)
-    big = max((max(b[2] - b[0], b[3] - b[1]) for b in found), default=0)
-    return [b for b in found if max(b[2] - b[0], b[3] - b[1]) >= min_size * big]
+            found.append(tuple(b))
+    return found
+
+
+def _main_heads(found):
+    """`found` without background extras (other customers, passers-by), who have much smaller faces."""
+    sizes = [max(b[2] - b[0], b[3] - b[1]) for b in found]
+    big = max(sizes, default=0)
+    small = [z for z in sizes if z < MIN_FACE * big]
+    # A single small one is no crowd: somebody waiting further back.
+    least = FAR_FACE if len(small) == 1 else MIN_FACE
+    return [b for b, z in zip(found, sizes) if z >= least * big]
 
 
 def _pair_bodies(heads, bodies):
@@ -550,6 +656,66 @@ def sam_bodies(bgr, faces, bodies):
     return out
 
 
+def _holds(m, b):
+    """Whether the cutout `m` (bool [H, W]) has the middle of the head `b` in it."""
+    H, W = m.shape
+    return bool(m[min(int((b[1] + b[3]) / 2.0), H - 1), min(int((b[0] + b[2]) / 2.0), W - 1)])
+
+
+def _cutouts(bgr, found, faces):
+    """(bool [H, W], how sure) for each person cut out, without the bodies of background extras.
+
+    `found` are all heads, `faces` those of the people who count.
+    """
+    H, W = bgr.shape[:2]
+    insts = []
+    res = _detect(PERSON_MODELS, bgr, conf=0.25, retina_masks=True)
+    if res is None or res.masks is None:
+        return insts
+    for m, conf in zip(res.masks.data.cpu().numpy(), res.boxes.conf.cpu().numpy().tolist()):
+        if m.shape != (H, W):
+            m = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)
+        m = m > 0.5
+        if any(_holds(m, b) for b in found) and not any(_holds(m, b) for b in faces):
+            continue  # a background extra's body
+        insts.append((m, conf))
+    return insts
+
+
+def _without_head(insts, found, faces, boxes):
+    """What to do with confident cutouts that hold no head: (stand-ins, headless), lists of (box, cutout).
+
+    Someone seen from behind may show no head: if the cutout is not part of
+    someone else, that person gets a stand-in "head" at its middle. Others are
+    bodies whose head was found but left out: those come with that head.
+    """
+    big = max((max(b[2] - b[0], b[3] - b[1]) for b in found), default=0)
+    standins, headless = [], []
+    if not insts:
+        return standins, headless
+    with_face = np.zeros(insts[0][0].shape, bool)
+    for m, _ in insts:
+        if any(_holds(m, b) for b in found):
+            with_face |= m
+    for m, conf in insts:
+        area = int(m.sum())
+        if conf < BACK_CONF or any(_holds(m, b) for b in found) or area < max(big, 1) ** 2 \
+                or (m & with_face).sum() > 0.3 * area:
+            continue
+        ys, xs = np.nonzero(m)
+        around = (xs.min(), ys.min(), xs.max(), ys.max())
+        # A head inside its outline that no cutout holds was left out of this one.
+        own = next((b for b in faces if _overlap_head(b, around) >= 0.6 and not any(_holds(o, b) for o, _ in insts)), None)
+        if own is not None:
+            headless.append((own, m))
+            continue
+        if _is_headless_body(around, found, boxes):
+            continue
+        cx, cy, half = float(xs.mean()), float(ys.mean()), area ** 0.5 / 6.0
+        standins.append(((cx - half, cy - half, cx + half, cy + half), m))
+    return standins, headless
+
+
 def mask_people(image, max_people=6):
     """PIL image -> label map [H, W] uint8: 0 = nobody, 1, 2, ... = the people from left to right.
 
@@ -560,13 +726,7 @@ def mask_people(image, max_people=6):
     H, W = rgb.shape[:2]
     bgr = np.ascontiguousarray(rgb[..., ::-1])  # ultralytics reads numpy arrays as BGR
     res = _detect(FACE_MODELS, bgr, conf=0.3)
-    found = []
-    # Most confident first; drop a box that mostly overlaps one already kept
-    # (the head model sometimes boxes a head twice, once with its horns or hat).
-    for b, _ in sorted(zip(res.boxes.xyxy.cpu().numpy().tolist(), res.boxes.conf.cpu().numpy().tolist()),
-                       key=lambda bc: -bc[1]):
-        if all(_overlap(b, k) < 0.6 for k in found):
-            found.append(b)
+    found = _heads(res)
 
     def center(b):
         return (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0
@@ -574,24 +734,8 @@ def mask_people(image, max_people=6):
     def size(b):
         return max(b[2] - b[0], b[3] - b[1])
 
-    def holds(m, b):
-        cx, cy = center(b)
-        return bool(m[min(int(cy), H - 1), min(int(cx), W - 1)])
-
-    # Background extras (other customers, passers-by) have much smaller faces.
-    big = max((size(b) for b in found), default=0)
-    faces = [b for b in found if size(b) >= MIN_FACE * big]
-
-    insts = []
-    pres = _detect(PERSON_MODELS, bgr, conf=0.25, retina_masks=True)
-    if pres is not None and pres.masks is not None:
-        for m, conf in zip(pres.masks.data.cpu().numpy(), pres.boxes.conf.cpu().numpy().tolist()):
-            if m.shape != (H, W):
-                m = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)
-            m = m > 0.5
-            if any(holds(m, b) for b in found) and not any(holds(m, b) for b in faces):
-                continue  # a background extra's body
-            insts.append((m, conf))
+    faces = _main_heads(found)
+    insts = _cutouts(bgr, found, faces)
 
     # Body boxes tell which way each person lies (anime person detector).
     boxes = []
@@ -599,23 +743,7 @@ def mask_people(image, max_people=6):
     if bres is not None:
         boxes = list(zip(bres.boxes.xyxy.cpu().numpy().tolist(), bres.boxes.conf.cpu().numpy().tolist()))
 
-    # People seen from behind show no face: a confident cutout with no face
-    # in it that is not part of someone else gets a stand-in "face" at its middle.
-    standins = []
-    with_face = np.zeros((H, W), bool)
-    for m, _ in insts:
-        if any(holds(m, b) for b in found):
-            with_face |= m
-    for m, conf in insts:
-        area = int(m.sum())
-        if conf < BACK_CONF or any(holds(m, b) for b in found) or area < max(big, 1) ** 2 \
-                or (m & with_face).sum() > 0.3 * area:
-            continue
-        ys, xs = np.nonzero(m)
-        if _is_headless_body((xs.min(), ys.min(), xs.max(), ys.max()), found, boxes):
-            continue
-        cx, cy, half = float(xs.mean()), float(ys.mean()), area ** 0.5 / 6.0
-        standins.append(((cx - half, cy - half, cx + half, cy + half), m))
+    standins, headless = _without_head(insts, found, faces, boxes)
     faces += [b for b, _ in standins]
     if not faces:
         return np.zeros((H, W), np.uint8)
@@ -634,11 +762,12 @@ def mask_people(image, max_people=6):
             person |= m
             # A confident cutout holding exactly one face is that person's
             # whole body (e.g. the nearest girl in a side-view row).
-            hits = [i for i, b in enumerate(faces) if holds(m, b)]
-            if conf >= OWN_CONF and len(hits) == 1 and hits[0] not in owned:
+            hits = [i for i, b in enumerate(faces) if _holds(m, b)]
+            if conf >= OWN_CONF and len(hits) == 1 and hits[0] not in owned \
+                    and not _takes_neck(m, faces[hits[0]], faces):
                 owned[hits[0]] = cv2.dilate(m.astype(np.uint8), kernel) > 0
-        for b, m in standins:
-            if b in faces:
+        for b, m in standins + headless:
+            if b in faces and faces.index(b) not in owned:
                 owned[faces.index(b)] = cv2.dilate(m.astype(np.uint8), kernel) > 0
         person = cv2.dilate(person.astype(np.uint8), kernel) > 0
         # Drop blobs with no face in them (shelves, lamps taken for people).
@@ -656,6 +785,7 @@ def mask_people(image, max_people=6):
             if i not in owned:
                 owned[i] = cv2.dilate(m.astype(np.uint8), kernel) > 0
                 sam_only.add(i)
+        cut = person.copy()
         # A face the person model missed (small, sketchy, cut off) still gets
         # a blob around it instead of a sliver of a neighbour's region.
         for b in faces:
@@ -672,6 +802,19 @@ def mask_people(image, max_people=6):
                 continue
             cv2.ellipse(person.view(np.uint8), ((x1 + x2) // 2, (y1 + y2) // 2),
                         (int((x2 - x1) * 0.42), int((y2 - y1) * 0.45)), 0, 0, 360, 1, -1)
+        # Legs the cutout model left out (someone standing with a friend in their
+        # arms): the body box reaches much further down than anything cut out.
+        for box, conf in boxes:
+            x1, y1, x2, y2 = (int(v) for v in box)
+            x1, y1, x2, y2 = max(x1, 0), max(y1, 0), min(x2, W), min(y2, H)
+            if conf < 0.5 or x2 <= x1 or y2 <= y1 or not any(_overlap_head(b, box) >= 0.6 for b in faces):
+                continue
+            rows = np.nonzero(cut[y1:y2, x1:x2].any(1))[0]
+            low = y1 + int(rows[-1]) if len(rows) else y2
+            if y2 - low > LOW_GAP * (y2 - y1):
+                half = min((x2 - x1) * 0.3, (y2 - low) * 0.5)
+                cx = (x1 + x2) / 2.0
+                cv2.rectangle(person.view(np.uint8), (int(cx - half), low), (int(cx + half), y2 - 1), 1, -1)
         # Leave generous room around people: generation never lands exactly
         # on the old outline, and a loose region is easier to trim than to grow.
         g = max(3, int(max(H, W) * GROW)) | 1
@@ -694,7 +837,9 @@ def mask_people(image, max_people=6):
             person &= near > 0
 
     labels = split_by_faces(faces, H, W, person, owned=owned, bodies=bodies)
-    _claim_torsos(labels, faces, [box for box, _ in boxes])
+    carrier = _claim_torsos(labels, faces, [box for box, _ in boxes])
+    if person is not None:
+        _claim_legs(labels, faces, cut, carrier)
     if SMOOTH > 0:
         # Round everything into soft blobs, like a quick hand-painted mask:
         # each pixel takes whichever label (or empty) dominates around it.
@@ -702,23 +847,36 @@ def mask_people(image, max_people=6):
         votes = [cv2.GaussianBlur((labels == i).astype(np.float32), (ks, ks), 0) for i in range(len(faces) + 1)]
         labels = np.argmax(np.stack(votes), 0).astype(np.uint8)
     _claim_heads(labels, faces, HEAD_ZONE, HEAD_ZONE_BODY)
+    _tidy(labels, faces, _pair_bodies(faces, [box for box, _ in boxes]))
     return labels
 
 
 def box_people(image, max_people=6, room=0.02, edge=0.04):
     """PIL image -> one (x0, y0, x1, y1) in 0..1 per person from left to right, and their order from back to front.
 
-    Only the head and body detectors run; nothing is cut out, so this is much
-    faster than the mask. Boxes may overlap: the last one in the order is in front.
+    Finds the same people as the mask, but does not refine their outlines, so
+    it is much faster. Boxes may overlap: the last one in the order is in front.
     """
     W, H = image.size
     bgr = np.ascontiguousarray(np.array(image.convert('RGB'))[..., ::-1])
-    heads = _heads(_detect(FACE_MODELS, bgr, conf=0.3))
-    found = _detect(BODY_MODELS, bgr, conf=0.25)
-    bodies = found.boxes.xyxy.cpu().numpy().tolist() if found is not None else []
+    res = _detect(FACE_MODELS, bgr, conf=0.3)
+    found = _heads(res)
+    heads = _main_heads(found)
+    res = _detect(BODY_MODELS, bgr, conf=0.25)
+    sure = list(zip(res.boxes.xyxy.cpu().numpy().tolist(), res.boxes.conf.cpu().numpy().tolist())) if res is not None else []
+    bodies = [b for b, _ in sure]
+    backs = {}  # stand-in head at the top of someone who shows none -> their body box
+    for _, m in _without_head(_cutouts(bgr, found, heads), found, heads, [bc for bc in sure if bc[1] >= 0.3])[0]:
+        ys, xs = np.nonzero(m)
+        x1, y1, x2, y2 = (float(v) for v in (xs.min(), ys.min(), xs.max(), ys.max()))
+        half, cx = int(m.sum()) ** 0.5 / 6.0, float(xs[ys < y1 + 0.2 * (y2 - y1)].mean())
+        backs[(cx - half, y1, cx + half, y1 + 2.0 * half)] = (x1, y1, x2, y2)
+    heads += backs
     heads = sorted(heads, key=lambda b: (b[0] - b[2]) * (b[3] - b[1]))[:max_people]
     heads.sort(key=lambda b: b[0] + b[2])  # A, B, C ... from the left
-    paired = _pair_bodies(heads, bodies)
+    paired = _pair_bodies([h for h in heads if h not in backs], bodies)
+    paired = {heads.index(h): paired[k] for k, h in enumerate(h for h in heads if h not in backs) if k in paired}
+    paired.update((i, backs[h]) for i, h in enumerate(heads) if h in backs)
     # With heads close together, the lower one belongs to the person in front.
     order = sorted(range(len(heads)), key=lambda i: heads[i][1] + heads[i][3])
     placed = {}
