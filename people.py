@@ -1,7 +1,7 @@
 """Finds the people in a picture, for the auto button: a box or a painted place for each of them.
 
 The same models as in the Forge version of this add-on, with calculations that go on from
-there (carried friends, stray patches, people lying upside down). The models
+there (carried friends, stray patches, people upside down or seen from very near). The models
 keep their input between calls, so only one picture may be looked at at a time.
 """
 import hashlib
@@ -37,6 +37,8 @@ FOR_BOXES, FOR_MASK = (FACE_MODELS, PERSON_MODELS, BODY_MODELS), (FACE_MODELS, P
 
 BODY_FILL = 0.45  # body box less covered than this by the cutout gets an ellipse
 LOW_GAP = 0.2  # share of a body box below everything cut out that is taken for missed legs
+SAM_FILL = 0.7  # share of the picture that one body can cover, seen from very near
+NEARER = 1.5  # heads this many times as big belong to someone much nearer
 BOX_ROOM = 0.12  # paint may reach this share of a body box past its edges
 SPINE = 1.5  # face sizes from a face toward its body
 GROW = 0.07  # room around people, share of the long side
@@ -51,6 +53,7 @@ HEAD_ROOM = (0.75, 0.3)
 # Auto box: bodies overlapping sideways by at most this share of the narrower one
 # stand apart, so their boxes meet between them instead of overlapping.
 APART = 0.25
+HEADS_APART = 0.25  # the same for heads leaning against each other
 # Someone carrying a friend on their back, in head sizes: how much lower their
 # head is at least, how far it is from the middle of both bodies at most, and how
 # wide a torso is kept for them.
@@ -69,6 +72,7 @@ LEGS_LONG = 0.5
 # than this share of the rest, or outside their body box.
 STRAY = 0.05
 SMOOTH = 0.1  # blur size that rounds regions into blobs, share of the long side
+IN_BOX = 0.75  # auto box: a body box holding less than this of the person cut out is widened
 FAR_FACE = 0.2  # but one alone counts down to this size
 MIN_FACE = 0.4  # faces smaller than this share of the biggest are background people
 BACK_CONF = 0.5  # faceless person cutout this sure counts as someone seen from behind
@@ -328,15 +332,18 @@ def _grow(mask, size):
 def _claim_heads(labels, faces, empty_zone, body_zone):
     """Give the room around each head to the nearest head, in place.
 
-    Reaches `empty_zone` head sizes over background, `body_zone` over bodies.
+    Reaches `empty_zone` head sizes over background, `body_zone` over bodies, where
+    a long head (hair down a back) reaches less far sideways.
     """
     H, W = labels.shape
     ys = np.arange(H, dtype=np.float32)[:, None]
     xs = np.arange(W, dtype=np.float32)[None, :]
-    best = np.where(labels == 0, np.float32(empty_zone), np.float32(body_zone))
+    empty = labels == 0
+    best = np.where(empty, np.float32(empty_zone), np.float32(body_zone))
     for i, (x1, y1, x2, y2) in enumerate(faces):
-        size = max(x2 - x1, y2 - y1, 1.0)
-        d = np.sqrt((xs - (x1 + x2) / 2.0) ** 2 + (ys - (y1 + y2) / 2.0) ** 2) / size
+        w, h = max(x2 - x1, 1.0), max(y2 - y1, 1.0)
+        dx, dy = (xs - (x1 + x2) / 2.0) ** 2, (ys - (y1 + y2) / 2.0) ** 2
+        d = np.sqrt(np.where(empty, (dx + dy) / max(w, h) ** 2, dx / w ** 2 + dy / h ** 2))
         closer = d < best
         best[closer] = d[closer]
         labels[closer] = i + 1
@@ -528,21 +535,38 @@ def _pair_bodies(heads, bodies):
     """Map head index -> body box, also when boxes hold several heads.
 
     Someone hugging a friend from behind has both heads in their box: each
-    head goes to the box it sits at the top middle of.
+    head goes to the box it sits at the top middle of. In a group as many as
+    possible get a box; of two people the one left without is often carried,
+    and any other box would be the friend's.
     """
-    pairs = []
+    fits = [{} for _ in heads]  # head index -> {box index: how far off}
     for i, h in enumerate(heads):
         for j, b in enumerate(bodies):
             if _overlap_head(h, b) >= 0.6:
                 w, t = max(b[2] - b[0], 1.0), max(b[3] - b[1], 1.0)
                 off = max(h[1] - b[1], 0.0) / t + 0.3 * abs((h[0] + h[2] - b[0] - b[2]) / 2.0) / w
-                pairs.append((off, i, j))
-    out, used = {}, set()
-    for _, i, j in sorted(pairs):
-        if i not in out and j not in used:
-            out[i] = bodies[j]
-            used.add(j)
-    return out
+                fits[i][j] = off
+
+    if len(heads) == 2:
+        out = {}
+        for _, i, j in sorted((off, i, j) for i in (0, 1) for j, off in fits[i].items()):
+            if i not in out and j not in out.values():
+                out[i] = j
+        return {i: bodies[j] for i, j in out.items()}
+
+    def pair(i, used):
+        """(heads left out, offsets added up, pairs) for the heads from `i` on, at their best."""
+        if i == len(heads):
+            return 0, 0.0, {}
+        n, off, rest = pair(i + 1, used)
+        best = (n + 1, off, rest)
+        for j, more in sorted(fits[i].items(), key=lambda f: f[1])[:len(heads)]:
+            if j not in used:
+                n, off, rest = pair(i + 1, used | {j})
+                if (n, off + more) < best[:2]:
+                    best = (n, off + more, {i: j, **rest})
+        return best
+    return {i: bodies[j] for i, j in pair(0, frozenset())[2].items()}
 
 
 def _clear_head(box, own, other):
@@ -578,18 +602,19 @@ def _split_apart(heads, bodies, boxes):
             (a, b), (p, q) = (heads[i], heads[j]), (bodies[i], bodies[j])
             if a[0] + a[2] >= b[0] + b[2] or i == j:
                 continue  # i is the one on the left
-            if p[2] - q[0] > APART * min(p[2] - p[0], q[2] - q[0]) or a[2] > b[0]:
+            if p[2] - q[0] > APART * min(p[2] - p[0], q[2] - q[0]) \
+                    or a[2] - b[0] > HEADS_APART * min(a[2] - a[0], b[2] - b[0]):
                 continue
             u, v = boxes[i], boxes[j]
             if u[2] <= v[0] or min(u[3], v[3]) <= max(u[1], v[1]):
                 continue
-            cut = min(max((p[2] + q[0]) / 2.0, a[2]), b[0])
+            cut = min(max((p[2] + q[0]) / 2.0, min(a[2], b[0])), max(a[2], b[0]))
             boxes[i] = (u[0], u[1], min(u[2], cut), u[3])
             boxes[j] = (max(v[0], cut), v[1], v[2], v[3])
 
 
 def sam_bodies(bgr, faces, bodies):
-    """Face index -> bool [H, W] body mask cut by SAM, for the plausible ones.
+    """Two maps, face index -> bool [H, W] mask cut by SAM: whole bodies, and people who show little below the head.
 
     Each person is prompted with their head (positive), the other heads
     (negative) and their body box, or a box hanging down from the head.
@@ -599,7 +624,7 @@ def sam_bodies(bgr, faces, bodies):
     """
     path = find_model(SAM_MODELS)
     if path is None or not faces:
-        return {}
+        return {}, {}
     H, W = bgr.shape[:2]
     centers = [[(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0] for b in faces]
     prompts, points, labels = [], [], []
@@ -616,8 +641,8 @@ def sam_bodies(bgr, faces, bodies):
         # SAM only refines the split: go on without it, with a fresh one next time.
         log.warning("%s auto mask: SAM failed, going on without it", PREFIX, exc_info=True)
         _loaded.pop(path, None)
-        return {}
-    out = {}
+        return {}, {}
+    out, little = {}, {}
     k = max(3, int(max(H, W) * 0.006)) | 1
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
     for i, b in enumerate(faces):
@@ -638,14 +663,17 @@ def sam_bodies(bgr, faces, bodies):
         inside = m[int(bx[1]):int(bx[3]) + 1, int(bx[0]):int(bx[2]) + 1].sum()
         if m[y1:y2, x1:x2].mean() < 0.3:  # not really this head
             continue
-        if area < 1.5 * head_area or area > 0.5 * H * W:  # just hair, or the whole picture
+        if area > SAM_FILL * H * W:  # the whole picture
             continue
         if inside < 0.85 * area:  # bled out of its body
             continue
         others = [g for k2, g in enumerate(faces) if k2 != i]
         if any(m[max(int(g[1]), 0):int(g[3]), max(int(g[0]), 0):int(g[2])].mean() > 0.25 for g in others):
             continue  # swallowed a neighbour's head
-        out[i] = m
+        if area >= 1.5 * head_area:
+            out[i] = m
+        elif m[y2:].sum() > 0.3 * head_area:  # else just hair
+            little[i] = m
     # Two masks claiming the same body: trust neither.
     for i in list(out):
         for j in list(out):
@@ -653,7 +681,7 @@ def sam_bodies(bgr, faces, bodies):
                 inter = (out[i] & out[j]).sum()
                 if inter > 0.2 * min(out[i].sum(), out[j].sum()):
                     del out[i], out[j]
-    return out
+    return out, little
 
 
 def _holds(m, b):
@@ -708,6 +736,10 @@ def _without_head(insts, found, faces, boxes):
         own = next((b for b in faces if _overlap_head(b, around) >= 0.6 and not any(_holds(o, b) for o, _ in insts)), None)
         if own is not None:
             headless.append((own, m))
+            continue
+        # A head inside its outline that went to a neighbour's cutout, next to the neighbour's own.
+        if any(_overlap_head(b, around) >= 0.6 and _holds(o, b) and sum(_holds(o, g) for g in faces) > 1
+               for b in faces for o, _ in insts):
             continue
         if _is_headless_body(around, found, boxes):
             continue
@@ -780,11 +812,21 @@ def mask_people(image, max_people=6):
         # may be only part of them (hair and an arm): they don't fence the
         # person in the way a whole-body cutout does.
         sam_only = set()
-        for i, m in sam_bodies(bgr, faces, bodies).items():
+        paired = _pair_bodies(faces, [box for box, _ in boxes])
+        # Someone much nearer than the others has them inside their body box.
+        near = {i: box for i, box in paired.items()
+                if all(size(faces[i]) > NEARER * size(b) for b in faces if b is not faces[i])}
+        whole, little = sam_bodies(bgr, faces, {**near, **bodies})
+        for i, m in whole.items():
             person |= m
             if i not in owned:
                 owned[i] = cv2.dilate(m.astype(np.uint8), kernel) > 0
                 sam_only.add(i)
+        # Someone clinging to a friend, with no body box of their own: what shows is all there is.
+        if len(faces) == 2 and len(paired) == 1:
+            for i, m in little.items():
+                if i not in owned and i not in paired:
+                    owned[i] = cv2.dilate(m.astype(np.uint8), kernel) > 0
         cut = person.copy()
         # A face the person model missed (small, sketchy, cut off) still gets
         # a blob around it instead of a sliver of a neighbour's region.
@@ -866,7 +908,8 @@ def box_people(image, max_people=6, room=0.02, edge=0.04):
     sure = list(zip(res.boxes.xyxy.cpu().numpy().tolist(), res.boxes.conf.cpu().numpy().tolist())) if res is not None else []
     bodies = [b for b, _ in sure]
     backs = {}  # stand-in head at the top of someone who shows none -> their body box
-    for _, m in _without_head(_cutouts(bgr, found, heads), found, heads, [bc for bc in sure if bc[1] >= 0.3])[0]:
+    insts = _cutouts(bgr, found, heads)
+    for _, m in _without_head(insts, found, heads, [bc for bc in sure if bc[1] >= 0.3])[0]:
         ys, xs = np.nonzero(m)
         x1, y1, x2, y2 = (float(v) for v in (xs.min(), ys.min(), xs.max(), ys.max()))
         half, cx = int(m.sum()) ** 0.5 / 6.0, float(xs[ys < y1 + 0.2 * (y2 - y1)].mean())
@@ -877,6 +920,23 @@ def box_people(image, max_people=6, room=0.02, edge=0.04):
     paired = _pair_bodies([h for h in heads if h not in backs], bodies)
     paired = {heads.index(h): paired[k] for k, h in enumerate(h for h in heads if h not in backs) if k in paired}
     paired.update((i, backs[h]) for i, h in enumerate(heads) if h in backs)
+    upside = {}  # head index of someone upside down -> top of the cutout around that head
+    for i, h in enumerate(heads):
+        for m, conf in insts:
+            if h in backs or conf < OWN_CONF or not _holds(m, h):
+                continue
+            ys, xs = np.nonzero(m)
+            around = tuple(float(v) for v in (xs.min(), ys.min(), xs.max(), ys.max()))
+            held = [b for b in heads if _holds(m, b)]
+            if i not in paired:
+                if min(b[1] for b in held) - around[1] > around[3] - max(b[3] for b in held):
+                    upside[i] = around[1]
+            elif len(held) == 1 and not _takes_neck(m, h, heads):
+                x1, y1, x2, y2 = (int(max(v, 0)) for v in paired[i])
+                if m[y1:y2, x1:x2].sum() < IN_BOX * m.sum():  # a leg or an arm sticks out far
+                    b = paired[i]
+                    paired[i] = (min(b[0], around[0]), min(b[1], around[1]), max(b[2], around[2]), max(b[3], around[3]))
+            break
     # With heads close together, the lower one belongs to the person in front.
     order = sorted(range(len(heads)), key=lambda i: heads[i][1] + heads[i][3])
     placed = {}
@@ -884,7 +944,11 @@ def box_people(image, max_people=6, room=0.02, edge=0.04):
         h = heads[i]
         s = max(h[2] - h[0], h[3] - h[1])
         cx = (h[0] + h[2]) / 2.0
-        b = paired.get(i) or (cx - s, h[1], cx + s, h[1] + 6.0 * s)
+        b = paired.get(i)
+        if b is None:
+            b = (cx - s, h[1], cx + s, h[1] + 6.0 * s)
+            if i in upside:
+                b = (cx - s, max(h[3] - 6.0 * s, upside[i]), cx + s, h[3])
         top, side = (k * s for k in HEAD_ROOM)
         b = (min(b[0] - room * W, h[0] - side), min(b[1] - room * H, h[1] - top),
              max(b[2] + room * W, h[2] + side), max(b[3], h[3]) + room * H)
