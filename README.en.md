@@ -1,6 +1,6 @@
 # Anima Regional Attention (ComfyUI)
 
-[한국어](README.ko.md)
+[한국어](README.md)
 
 **Anima Regional Attention** is a custom node that helps you place several characters in one image with Anima models in ComfyUI, and keep them apart. It is the ComfyUI version of [anima-regional-attention](https://github.com/drawaing/anima-regional-attention) for Forge Neo.
 
@@ -11,6 +11,7 @@ Main features:
 - **A tab per character:** write the prompt and choose the LoRAs of A, B… separately. No tags such as `<rgn>` to remember.
 - **Regional LoRAs:** a different LoRA for every character, with less mixing of looks and clothes.
 - **Boxes and masks:** drag boxes or paint the places right inside the node.
+- **Auto boxes and auto mask:** finds the people in a picture and makes the boxes or the mask for you.
 - **Natural interaction:** the characters are drawn together in one pass, so scenes where they touch work too.
 - **Waiting list for LoRAs:** keep several LoRAs ready and swap them by dragging.
 - **Trigger word and outfit buttons:** put a LoRA's words into the prompt, or take them out, with one click.
@@ -28,11 +29,13 @@ Anima draws simple scenes with two people quite well from a prompt alone, so not
 
 ## Install
 
-Run this in `ComfyUI/custom_nodes` and restart ComfyUI. No other packages are needed.
+Run this in `ComfyUI/custom_nodes` and restart ComfyUI.
 
 ```text
 git clone https://github.com/drawaing/comfyui-anima-regional-attention
 ```
+
+The **Auto** button needs the Python package `ultralytics`. ComfyUI Manager installs it together with this node. Otherwise run `pip install ultralytics` with the Python that ComfyUI uses. Everything else works without it.
 
 The nodes are in the **Anima Regional** menu. They are shown in Korean if ComfyUI is set to Korean, otherwise in English.
 
@@ -156,6 +159,7 @@ The picture uses **whichever is selected, Boxes or Mask**. Switching does not de
 
 *Three equal boxes made with Split 3*
 
+- **Auto:** finds the people in the picture behind and puts a box on each. See [Auto boxes and auto mask](#auto-boxes-and-auto-mask).
 - **Split 2, Split 3:** equal boxes. Characters left over keep their text but are switched off.
 - **↔ Row / ↕ Column:** turns boxes that are side by side into boxes above each other, and back.
 - **Move and resize:** drag a box, or one of its edges. Drag on an empty spot to draw the box of the open tab anew.
@@ -175,6 +179,7 @@ Bodies that are entangled cannot be divided with rectangles. Press **Mask** and 
 |---|---|---|---|---|---|---|
 | **Character** | A | B | C | D | E | F |
 
+- **Auto:** finds the people in the picture behind and paints them.
 - **Eraser:** switch on **Eraser**, or paint with Shift or the right mouse button.
 - **Brush size:** the wheel over the picture, or the slider.
 - **Fill from boxes:** paints the current boxes, as a start.
@@ -185,6 +190,24 @@ Bodies that are entangled cannot be divided with rectangles. Press **Mask** and 
 - **Faces and bodies:** paint generously, so that faces, hair and bodies do not lie on an edge.
 - **Contact:** leave hands that touch and the space between two characters empty, so that they can join naturally. Only the common prompt applies there.
 - **Match the prompt:** also write in the common prompt who is where and whose head is higher. If the mask and the text disagree, characters easily swap places.
+
+## Auto boxes and auto mask
+
+**Auto**, under Boxes or Mask, finds the people in the picture behind and makes their places. It is handy when you like the layout of a picture and want new ones with the same places.
+
+![Auto boxes and auto mask](images/auto.webp)
+
+*Left: auto boxes. Right: auto mask*
+
+1. Make a picture, or drop one of yours on the node.
+2. Press **Boxes** or **Mask**, then **Auto**.
+3. Drag or paint what is not quite right. Ctrl+Z takes it all back.
+
+- **Order:** A, B, C from left to right, up to 6 people.
+- **Your characters:** prompts and LoRAs stay as they are. More people get empty tabs. With fewer, the tabs left over keep their text but are switched off.
+- **Which one?** Boxes for people standing side by side, the mask for tangled poses such as a hug or a piggyback ride. Tangled arms and legs are only roughly divided, so touch them up where it matters.
+- **Time:** about 0.5 s for boxes and 1.5 s for a mask on an RTX 3060, and a few seconds more the first time. It works while a picture is being made, too.
+- **Models:** fetched by themselves the first time and kept in `ComfyUI/models/anima_regional`: 41 MB for boxes, 174 MB with the mask. Sources and licenses are in [MODELS.md](MODELS.md).
 
 ## LoRAs
 
@@ -214,7 +237,7 @@ The first contents come from Forge's activation text (`name.json`) and the trigg
 
 ## Prompts from pictures
 
-Drop a picture file on the node and it appears behind the boxes instead of opening its workflow. Use it to line up the places. It is only a reference: it is not used for the new picture and never saved.
+Drop a picture file on the node and it appears behind the boxes instead of opening its workflow. Use it to line up the places. It is only a reference: it is not used for the new picture and never saved. **Remove** goes back to the last picture made.
 
 If the picture has prompts in it, `📋` appears next to `⛶`.
 
@@ -330,8 +353,8 @@ B: <lora:Fern_anima_v1:1> fern, 1girl, long purple hair, blunt bangs, purple eye
 
 ## Uninstall
 
-Delete the folder `ComfyUI/custom_nodes/comfyui-anima-regional-attention` and restart ComfyUI.
+Delete the folder `ComfyUI/custom_nodes/comfyui-anima-regional-attention` and restart ComfyUI. If you used **Auto**, delete `ComfyUI/models/anima_regional` too.
 
 ## License
 
-MIT
+MIT. The models that **Auto** fetches keep their own licenses ([MODELS.md](MODELS.md)).

@@ -12,6 +12,7 @@ const SHOWN = ["#C4706C", "#6C88C0", "#74A67C", "#C2AC68", "#68A6AE", "#A07EB2"]
 const toRgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const RGB = COLORS.map(([, c]) => toRgb(c));
 const SHOWN_RGB = SHOWN.map(toRgb);
+const AUTO_LONG_SIDE = 1536;
 const MASK_LONG_SIDE = 1024; // 320 at first: its steps were visible when enlarged
 const LORA_TAG = /<lora:([^:>]+)(?::([-+\d.]+))?[^>]*>/gi;
 let brushSize = 0.06; // kept here: undo builds the node anew
@@ -26,10 +27,12 @@ const STYLE = `
 .anima-rgn button:where(:not([class^=lm-])):hover { filter:brightness(1.3); }
 .anima-rgn button:where(:not([class^=lm-])):disabled { opacity:.35; cursor:default; filter:none; }
 .anima-rgn button.on { outline:2px solid var(--input-text,#ddd); outline-offset:-2px; }
+.anima-rgn button.auto { display:flex; align-items:center; gap:4px; }
 .anima-rgn .tab { min-width:34px; font-weight:bold; border-bottom-width:4px; }
 .anima-rgn .tab.off { opacity:.4; text-decoration:line-through; }
 .anima-rgn .view { flex:1 1 180px; min-height:120px; position:relative; overflow:hidden; background:#0004; border-radius:5px; }
 .anima-rgn .corner { position:absolute; right:4px; top:4px; z-index:1; display:flex; gap:4px; }
+.anima-rgn .corner.low { top:auto; bottom:4px; }
 .anima-rgn .corner button { opacity:.75; }
 .anima-rgn .corner button:hover { opacity:1; }
 .anima-rgn .corner button[hidden] { display:none; }
@@ -41,7 +44,7 @@ const STYLE = `
 .anima-rgn-info summary { cursor:pointer; }
 .anima-rgn-info .words-of { max-height:110px; overflow:auto; padding:6px; background:var(--comfy-input-bg,#222); border-radius:5px; font:12px monospace; white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; cursor:text; }
 .anima-rgn-info .small { font-size:11px; opacity:.7; overflow-wrap:anywhere; }
-.anima-rgn.anima-rgn-big { position:fixed; inset:0; z-index:10000; padding:12px; background:#111e; outline:none; }
+.anima-rgn.anima-rgn-big { position:fixed; inset:0; z-index:9998; /* ComfyUI's messages are at 9999 */ padding:12px; background:#111e; outline:none; }
 .anima-rgn canvas { position:absolute; outline:none; touch-action:none; background:#1b1b1b; }
 .anima-rgn .character { --more:0px; flex:0 0 calc(var(--more) + max(430px, 430px + (100% - 740px - var(--more)) * .7)); display:flex; flex-direction:column; gap:6px; }
 .anima-rgn textarea { flex:1 1 calc(66px + var(--more, 0px)); min-height:calc(60px + var(--more, 0px)); resize:none; box-sizing:border-box; width:100%; background:var(--comfy-input-bg,#222); color:inherit; border:1px solid var(--border-color,#444); border-radius:5px; padding:6px; font:12px monospace; }
@@ -170,6 +173,7 @@ async function rememberTriggers(name, found) {
 
 const drawing = (paths) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
 const TAG_ICON = drawing('<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r=".8" fill="currentColor"/>');
+const WAND_ICON = drawing('<path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5M3 21l9-9"/>');
 const SHIRT_ICON = drawing('<path d="M20.4 3.5 16 2a4 4 0 0 1-8 0L3.6 3.5a2 2 0 0 0-1.3 2.2l.6 3.5a1 1 0 0 0 1 .8H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.1a1 1 0 0 0 1-.8l.6-3.5a2 2 0 0 0-1.3-2.2z"/>');
 
 function pictureSize() {
@@ -179,6 +183,57 @@ function pictureSize() {
     if (w > 0 && h > 0) return [w, h];
   }
   return [832, 1216];
+}
+
+// ---- finding the people in the picture behind (auto.py)
+const toast = (severity, summary, detail, life = 5000) => app.extensionManager?.toast?.add?.({ severity, summary, detail, life });
+let finding = false; // one at a time, for all nodes together
+
+async function askAuto(kind, picture) {
+  const { naturalWidth: w, naturalHeight: h } = picture, s = Math.min(1, AUTO_LONG_SIDE / Math.max(w, h));
+  const canvas = el("canvas", { width: Math.round(w * s), height: Math.round(h * s) }), ctx = canvas.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  const body = await new Promise((done) => canvas.toBlob(done, "image/webp", 1)); // 1 is lossless, and much faster than PNG
+  const ask = async (download) => {
+    const r = await api.fetchApi(`/anima_regional/auto?kind=${kind}${download ? "&download=1" : ""}`, { method: "POST", body });
+    if (r.headers.get("Content-Type")?.startsWith("image/")) return { mask: await createImageBitmap(await r.blob()) };
+    if (r.status === 404 || r.status === 405) throw new Error(t("Please restart ComfyUI", "ComfyUI를 껐다 켜 주세요"));
+    const found = await r.json();
+    if (!r.ok) throw new Error(found.error ?? r.status);
+    return found;
+  };
+  let found = await ask(false);
+  if (found.need === "download") {
+    toast("info", t(`First use: downloading ${found.size} MB of models`, `처음 한 번만 인식 모델을 받습니다 (${found.size}MB)`), t("It goes on by itself when they are there", "다 받으면 저절로 이어집니다"), 10000);
+    found = await ask(true);
+  }
+  if (found.need === "ultralytics") throw new Error(t("The Python package ultralytics is missing. Install it with ComfyUI Manager or: pip install ultralytics", "파이썬 패키지 ultralytics가 없습니다. ComfyUI Manager로 설치하거나 pip install ultralytics 를 실행하세요"));
+  if (found.need) throw new Error(t("The models could not be downloaded. Check the internet connection", "인식 모델을 받지 못했습니다. 인터넷 연결을 확인하세요"));
+  return found;
+}
+
+async function autoFill(editor, kind) {
+  const picture = ownPicture ?? lastPicture;
+  if (finding) return;
+  if (!picture?.naturalWidth) { toast("warn", t("There is no picture yet", "아직 그림이 없습니다"), t("Make one first, or drop one on this node", "그림을 먼저 뽑거나, 이 노드에 끌어다 놓으세요")); return; }
+  const id = editor.node.id;
+  finding = true;
+  refreshAll();
+  try {
+    const found = await askAuto(kind, picture);
+    const target = editor.node.graph ? editor : app.graph?.getNodeById(id)?.animaRegions; // undo builds the node anew
+    if (!target) return;
+    const people = kind === "box" ? target.takeBoxes(found, picture) : target.takeMask(found.mask, picture);
+    if (people) toast("success", t(`${people} ${people > 1 ? "people" : "person"} found`, `${people}명 인식`), undefined, 2500);
+    else toast("warn", t("Nobody was found in the picture", "그림에서 사람을 찾지 못했습니다"), t("Nothing was changed", "바뀐 것은 없습니다"));
+  } catch (e) {
+    console.error("Anima regional:", e);
+    toast("error", kind === "box" ? t("Auto boxes failed", "자동 박스를 하지 못했습니다") : t("Auto mask failed", "자동 마스크를 하지 못했습니다"), String(e.message ?? e), 10000);
+  } finally {
+    finding = false;
+    refreshAll();
+  }
 }
 
 // ---- the prompts of the dropped picture
@@ -359,7 +414,8 @@ class Editor {
     this.canvas = el("canvas", { tabIndex: -1 });
     this.sizeButton = el("button", { onclick: () => this.enlarge(!this.big) });
     this.promptsButton = el("button", { textContent: "📋", title: t("Show the prompts of the dropped picture and insert what you need", "프롬프트 보기: 끌어다 놓은 그림의 프롬프트를 보고 골라 넣기"), onclick: () => (infoWindow?.id === this.node.id ? closeInfo() : openInfo(this)) });
-    this.view.append(this.canvas, el("div", { className: "corner" }, this.promptsButton, this.sizeButton));
+    this.forgetButton = el("button", { textContent: t("Remove", "그림 빼기"), title: t("Remove the dropped picture and go back to the last one made", "끌어다 놓은 그림을 빼고 마지막에 만든 그림으로 돌아가기"), onclick: forgetPicture });
+    this.view.append(this.canvas, el("div", { className: "corner" }, this.promptsButton, this.sizeButton), el("div", { className: "corner low" }, this.forgetButton));
     this.turnButton = el("button", { onclick: () => this.asUndoStep(() => this.turn()) });
     this.tabs = el("div", { className: "row" });
     this.tools = el("div", { className: "row" });
@@ -818,6 +874,12 @@ class Editor {
     });
     const showPicture = this.node.properties?.anima_show_picture !== false;
     const items = [mode("box", t("▭ Boxes", "▭ 박스")), mode("mask", t("🖌 Mask", "🖌 마스크"))];
+    const auto = el("button", {
+      className: "auto", disabled: finding, innerHTML: `${WAND_ICON}<span>${finding ? "…" : t("Auto", "자동")}</span>`,
+      title: mask ? t("Auto mask: finds the people in the picture behind and paints them, A, B, C from left to right", "자동 마스크: 뒤에 깔린 그림에서 사람을 찾아 왼쪽부터 A, B, C로 칠합니다") : t("Auto boxes: finds the people in the picture behind and puts a box on each, A, B, C from left to right", "자동 박스: 뒤에 깔린 그림에서 사람을 찾아 왼쪽부터 A, B, C로 박스를 놓습니다"),
+      onclick: () => autoFill(this, mask ? "mask" : "box"),
+    });
+    items.push(auto);
     if (mask) {
       items.push(
         el("button", { textContent: t("Eraser", "지우개"), className: this.erase ? "on" : "", title: t("Painting with Shift or the right button erases too", "Shift를 누른 채로, 또는 오른쪽 버튼으로 칠해도 지워집니다"), onclick: () => { this.erase = !this.erase; this.renderTop(); } }),
@@ -829,16 +891,13 @@ class Editor {
       items.push(...[2, 3].map((n) => el("button", { textContent: t(`Split ${n}`, `${n}명`), title: t(`${n} equal boxes. Characters left over keep their text but are switched off`, `박스를 똑같이 ${n}칸으로 나눕니다. 남는 캐릭터는 내용을 둔 채 꺼집니다`), onclick: () => this.asUndoStep(() => this.split(n)) })), this.turnButton);
     }
     items.push(el("div", { className: "gap" }));
-    if (ownPicture) items.push(el("button", {
-      textContent: t("Remove", "그림 빼기"), title: t("Remove the dropped picture and go back to the last one made", "끌어다 놓은 그림을 빼고 마지막에 만든 그림으로 돌아가기"),
-      onclick: forgetPicture,
-    }));
     items.push(el("button", {
       textContent: t("BG", "배경 그림"), title: t("Show the last picture behind (on/off). To use another one, drop it on this node", "마지막에 만든 그림을 뒤에 깔고 보기 (켜기/끄기). 다른 그림을 깔려면 이 노드에 끌어다 놓으세요"), className: showPicture ? "on" : "",
       onclick: () => { (this.node.properties ??= {}).anima_show_picture = !showPicture; this.renderTop(); this.draw(); },
     }));
     this.top.replaceChildren(...items);
     this.promptsButton.hidden = !ownPrompts;
+    this.forgetButton.hidden = !ownPicture;
   }
 
   renderTabs() {
@@ -1077,20 +1136,69 @@ class Editor {
 
   // ---- laying out the boxes
   split(n) {
+    this.fitTo(n);
+    this.state.characters.slice(0, n).forEach((c, i) => {
+      const box = [round(i / n), 0, round((i + 1) / n), 1];
+      c.box = this.stacked ? flip(box) : box;
+      c.z = i + 1;
+    });
+    this.open(Math.min(this.active, n - 1));
+    this.changed();
+  }
+
+  // The first `n` characters are switched on. Others keep their text and are switched off.
+  fitTo(n) {
     const list = this.state.characters;
     while (list.length < n) list.push(newCharacter(list.length));
     while (list.length > n && !list.at(-1).prompt.trim() && !list.at(-1).loras.length) { // nothing is lost with an empty one
       if (this.labels) { this.labels.data.forEach((v, i, d) => { if (v === list.length) d[i] = 0; }); this.saveMask(); }
       list.pop();
     }
-    list.forEach((c, i) => {
-      c.on = i < n;
-      if (!c.on) return;
-      const box = [round(i / n), 0, round((i + 1) / n), 1];
-      c.box = this.stacked ? flip(box) : box;
-      c.z = i + 1;
+    list.forEach((c, i) => { c.on = i < n; });
+  }
+
+  // Where a picture lies on the canvas: [x, y, width, height] in 0..1. A few pixels of
+  // difference in shape, as after hires, are no reason for a gap.
+  placeOf(picture) {
+    const [pw, ph] = pictureSize(), wider = (picture.naturalWidth / picture.naturalHeight) / (pw / ph);
+    if (Math.abs(wider - 1) < 0.03) return [0, 0, 1, 1];
+    return wider > 1 ? [0, (1 - 1 / wider) / 2, 1, 1 / wider] : [(1 - wider) / 2, 0, wider, 1];
+  }
+
+  // What auto.py found; both return the number of people. Nothing changes when there are none.
+  takeBoxes({ boxes, order }, picture) {
+    if (!boxes.length) return 0;
+    const [x, y, w, h] = this.placeOf(picture);
+    this.asUndoStep(() => {
+      this.fitTo(boxes.length);
+      boxes.forEach(([x0, y0, x1, y1], i) => Object.assign(this.state.characters[i], { box: [round(x + x0 * w), round(y + y0 * h), round(x + x1 * w), round(y + y1 * h)], z: order.indexOf(i) + 1 }));
+      this.takenFrom(boxes.length, "box");
     });
-    this.open(Math.min(this.active, n - 1));
+    return boxes.length;
+  }
+
+  takeMask(mask, picture) {
+    const labels = this.newLabels(), { w, h, data } = labels, [x, y, pw, ph] = this.placeOf(picture);
+    const ctx = el("canvas", { width: w, height: h }).getContext("2d");
+    ctx.imageSmoothingEnabled = false; // the values are numbers of people, not shades
+    ctx.drawImage(mask, Math.round(x * w), Math.round(y * h), Math.round(pw * w), Math.round(ph * h));
+    const p = ctx.getImageData(0, 0, w, h).data;
+    let people = 0;
+    for (let i = 0; i < data.length; i++) people = Math.max(people, data[i] = p[i * 4]);
+    if (!people) return 0;
+    this.asUndoStep(() => {
+      this.fitTo(people);
+      this.labels = labels;
+      this.saveMask();
+      this.takenFrom(people, "mask");
+    });
+    return people;
+  }
+
+  takenFrom(people, area) {
+    this.state.area = area;
+    (this.node.properties ??= {}).anima_show_picture = true;
+    this.open(Math.min(this.active, people - 1));
     this.changed();
   }
 
