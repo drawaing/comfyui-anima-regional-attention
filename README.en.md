@@ -114,6 +114,7 @@ First choose your own model, text encoder, VAE and upscaler. After that, continu
 | **🖌️ Inpaint this picture** | Hands the hires result to the inpaint part. **🖌️ Get the last picture** takes the newest result. |
 | **▶ Redraw the painted part** | Redraws only what you painted in the mask editor. With an empty inpaint prompt it uses the common prompt and that of the character there. |
 | **📋 Get prompt** | Writes the common prompt and that of the painted character into the inpaint box, so that you change only what you need |
+| **🖌️ Inpaint again** | Hands the inpainted picture back to the inpaint part, to go on with another place. |
 | **✨ Hires of this picture** | Enlarges the inpainted picture |
 
 Greyed-out nodes are switched off; the buttons run just the parts they need. Without Subpack the node that finds faces is marked red, but everything else works as long as the face fix stays off.

@@ -173,7 +173,7 @@ async function toInpaint(only) {
   const target = nodesOf("inpaint_source")[0];
   const ids = only ? [only.id] : ["base", "hires", "inpaint"].flatMap(savesOf).map((n) => n.id);
   const last = await lastRun(ids);
-  if (!target || !last) return say("warn", t("Inpaint", "인페인트"), only ? t("Do a hires first.", "먼저 hires를 해 주세요.") : t("Make a picture with Run first.", "먼저 실행을 눌러 그림을 뽑아 주세요."));
+  if (!target || !last) return say("warn", t("Inpaint", "인페인트"), only ? (partOf(only) === "inpaint" ? t("Inpaint something first.", "먼저 인페인트를 해 주세요.") : t("Do a hires first.", "먼저 hires를 해 주세요.")) : t("Make a picture with Run first.", "먼저 실행을 눌러 그림을 뽑아 주세요."));
   const { subfolder, filename, type } = last.picture;
   const query = new URLSearchParams({ filename, subfolder, type });
   const blob = await (await api.fetchApi(`/view?${query}`)).blob();
@@ -327,7 +327,10 @@ app.registerExtension({
   loadedGraphNode(node) {
     if (node.constructor.nodeData?.output_node && !node.animaButtons) {
       if (partOf(node) === "hires") alwaysBright(button(node, t("🖌️ Inpaint this picture", "🖌️ 이 그림 인페인트하기"), () => toInpaint(node)));
-      if (partOf(node) === "inpaint") alwaysBright(button(node, t("✨ Hires of this picture", "✨ 이 그림 hires"), () => hiresLast(true)));
+      if (partOf(node) === "inpaint") {
+        alwaysBright(button(node, t("🖌️ Inpaint again", "🖌️ 다시 인페인트하기"), () => toInpaint(node)));
+        alwaysBright(button(node, t("✨ Hires of this picture", "✨ 이 그림 hires"), () => hiresLast(true)));
+      }
       node.animaButtons = true;
     }
     if (partOf(node) === "inpaint" && node.comfyClass === "CLIPTextEncode" && !node.animaButtons) {
